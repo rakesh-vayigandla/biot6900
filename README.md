@@ -199,3 +199,32 @@ The clean control is what makes this proof rather than suspicion: shown the iden
 
 `module10/data/` (MedNIST, the PathMNIST download and the rebuilt subset) is not committed; the notebook rebuilds it.
 
+
+## Module 11: Multimodal fusion - where you combine matters
+
+**Name:** Rakesh Vayigandla.
+**My target:** **5-year survival** (alive vs deceased), chosen over subtype and stage because it is the only option with genuine multimodal signal here, and because it keeps the Part D subgroup analysis by PAM50 non-circular.
+**Anything that did not run:** nothing failed. One deviation from the assignment text: **no `data/brca_multimodal.npz` was posted on Canvas**, so `load_cohort()` falls through to its synthetic stand-in and the notebook prints `DATA SOURCE: SYNTHETIC STAND-IN (not real data)`. This is the same source the provided Notebook 2 demonstration ran on, whose output carries the identical banner. The report states this in its first section and Section 7 separates the conclusions that survive the substitution from the one number that does not.
+
+- `module11/module11_assignment.ipynb`: the graded notebook (Parts A-D). Runs top to bottom with Restart & Run All, under a minute on a laptop CPU, execution counts 1-12 with no errors.
+- `module11/Module11_Report.pdf`: the 4-page report (`Module11_Report.md` is the editable source).
+- `module11/figures/scoreboard.png`: the fusion scoreboard, exported from the notebook run.
+
+Cohort: expression and clinical cover 950 patients, imaging covers 616, so the matched cohort is **616 and 334 (35.2%) drop out**. The dropout does not select on outcome (label rate 48.0% full, 47.9% matched, 48.2% dropped). All transforms are fitted on the 431 training rows only: expression 800 dims to 50 PCs, imaging 128 to 24, clinical standardized and left at 6.
+
+Headline result - **fusion per se bought almost nothing; where you fuse bought everything:**
+
+| strategy | test AUC | vs best single |
+|---|---|---|
+| genomics only | 0.712 | |
+| imaging only | 0.599 | |
+| clinical only | 0.559 | |
+| late fusion | 0.716 | **+0.004** |
+| **early fusion** | **0.831** | **+0.119** |
+| joint fusion | 0.815 | +0.103 |
+
+Late fusion averages one probability per modality, so it can only combine evidence each modality already expresses alone. This cohort's risk includes a **cross-modal interaction** (`1.25 * g_x * i_x`), a product of a gene signature and an image signature that is near-worthless in either modality by itself. Late fusion recovers the main effects and is structurally blind to the product; early and joint see the raw blocks together and can learn it.
+
+**The finding worth the most:** the subgroup ranking does not survive its own error bars. Early fusion scores 0.805 on Basal (n=43) and 0.891 on LumB (n=39), but a 2,000-sample bootstrap puts those at [0.662, 0.921] and [0.773, 0.978], which **overlap**, so the ranking is not statistically resolved. Her2 (n=25, 12 events) has an interval 0.3 of AUC wide and is flagged as indicative only. The conclusion is not "this model is worse for Basal patients" but "185 test patients cannot certify subgroup performance either way".
+
+On missing slides, early fusion degrades worse (0.831 to 0.762 with a mean-imputed imaging block) than late fusion (0.716 to 0.691, dropping the vote), yet **early-with-imputation still beats late in both scenarios**, so early fusion is the deployment choice. What it gives up is legibility: it returns a confident number from a vector that is 30% fabricated, with nothing marking that patient as different. The report argues for a mandatory modality-availability flag, and for a dedicated genomics-plus-clinical model rather than imputation if slides are missing often.
