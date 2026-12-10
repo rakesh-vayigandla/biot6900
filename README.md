@@ -228,3 +228,34 @@ Late fusion averages one probability per modality, so it can only combine eviden
 **The finding worth the most:** the subgroup ranking does not survive its own error bars. Early fusion scores 0.805 on Basal (n=43) and 0.891 on LumB (n=39), but a 2,000-sample bootstrap puts those at [0.662, 0.921] and [0.773, 0.978], which **overlap**, so the ranking is not statistically resolved. Her2 (n=25, 12 events) has an interval 0.3 of AUC wide and is flagged as indicative only. The conclusion is not "this model is worse for Basal patients" but "185 test patients cannot certify subgroup performance either way".
 
 On missing slides, early fusion degrades worse (0.831 to 0.762 with a mean-imputed imaging block) than late fusion (0.716 to 0.691, dropping the vote), yet **early-with-imputation still beats late in both scenarios**, so early fusion is the deployment choice. What it gives up is legibility: it returns a confident number from a vector that is 30% fabricated, with nothing marking that patient as different. The report argues for a mandatory modality-availability flag, and for a dedicated genomics-plus-clinical model rather than imputation if slides are missing often.
+
+## Module 12: Clinical trial design - a biomarker-enriched CVOT in T2D
+
+**Name:** Rakesh Vayigandla.
+**My disease:** **type 2 diabetes**, the thread carried since Part I. The signature is the five-gene target set from Part I and Portfolio Deliverable 2 (CSF1, TNFRSF11A, CTSZ, IL17RB, LPL), with **LPL weighted negative** because my Part I proteomics showed higher plasma LPL is protective.
+**Anything that did not run:** nothing failed. The ClinicalTrials.gov v2 API was live, so Part E used real registry data and no cached fallback was needed. One substitution to note: **T2D has no public per-patient survival cohort carrying expression for these five genes**, and the notebook's `load_cohort()` defaults to the GBSG2 breast-cancer dataset. Rather than analyse the wrong disease I generated a labelled T2D stand-in cohort at `module12/data/cohort.csv` from a stated hazard model. The trial design document discloses this in Section 1 and separates what it supports from what it cannot in Section 7.
+
+- `module12/BIOT6900_Module12_Graded_ClinicalTrials.ipynb`: the graded notebook (Parts A-F plus a proportional-hazards check). Restart & Run All clean, execution counts 1-9, no errors, about a minute plus the API call.
+- `module12/Module12_TrialDesign.pdf`: the 4-page trial design document (`Module12_TrialDesign.md` is the source).
+- `module12/data/cohort.csv`: the labelled T2D cohort (900 patients, 165 events, 48-month follow-up, 1:1 randomised).
+- `module12/figures/`, `module12/threshold_sensitivity.csv`, `module12/ctgov_cache.csv`: outputs from the run.
+
+**Endpoint:** time to first 3-point MACE, not a glycaemic surrogate, because the signature is built on inflammatory and lipid biology and because ACCORD showed moving HbA1c does not reliably move outcomes.
+
+Signature is **prognostic**: 48-month event rates 13.3% / 18.7% / 23.0% across tertiles, three-group log-rank p = 0.0071, HR 1.367 per SD (95% CI 1.174 to 1.592).
+
+Signature is also **predictive**, which is what justifies enrichment rather than stratification:
+
+| tertile | n | events | treatment HR | 95% CI | p |
+|---|---|---|---|---|---|
+| low | 300 | 40 | **1.697** | 0.906 to 3.176 | 0.099 |
+| intermediate | 300 | 56 | 0.804 | 0.476 to 1.358 | 0.414 |
+| high | 300 | 69 | **0.483** | 0.292 to 0.796 | 0.0043 |
+
+Interaction HR 0.574, p = 0.00042. The effect **reverses sign** across tertiles, so an all-comers trial would randomise low-signature patients to a therapy they do not benefit from and may be harmed by.
+
+**The finding worth the most:** enrichment does not pay indefinitely. Tightening the threshold cuts the number randomised monotonically (4,506 at all-comers down to 132 at the top 15%), but the number **screened** bottoms out around the top 40% at ~619 and then *rises* to 878 at the top 15%, because the eligible fraction shrinks faster than the required sample. Since a biomarker trial pays for screening, not randomisation, the efficient cut is nearer the top 40% than the tightest one available.
+
+**Power and feasibility:** HR 0.70 (deliberately conservative against the observed 0.483, which is a subgroup estimate and biased upward), event rate 0.23, dropout 0.15 gives **247 events and 1,262 patients**. Accrual at 0.8/site/month needs **80 sites to finish inside 24 months** at the 95th percentile; 40 sites takes 39.5 months. The registry shows 71 T2D trials actively competing for patients, a median active phase 2/3 enrollment of 320, and **25% of trials with a stated stop reason cite accrual**. Verdict: feasible, but a genuine phase 3 programme.
+
+Proportional hazards tested rather than assumed: scaled Schoenfeld p = 0.939 (signature), 0.654 (treatment), 0.775 (prior CVD), 0.084 (age). No evidence against it.
