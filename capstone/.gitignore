@@ -1,0 +1,6 @@
+# Raw downloads (~300 MB), all re-fetched by src/01_download_data.py
+data/raw/
+data/structures/
+data/download.log
+# fpocket scratch
+*_out/

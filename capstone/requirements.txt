@@ -1,0 +1,21 @@
+# Pinned to the versions this analysis was developed and run against.
+# Python 3.11.14 (conda env "biot6900").
+#
+# Install:
+#   conda create -n tbcapstone python=3.11.14 && conda activate tbcapstone
+#   pip install -r requirements.txt
+#
+# One external, non-pip dependency: fpocket (binding-pocket detection).
+#   macOS:  brew install fpocket
+#   Linux:  conda install -c conda-forge fpocket     (or build from github.com/Discngine/fpocket)
+# The pipeline degrades gracefully without it: pocket features are dropped and the
+# run is labelled accordingly, so every other result still reproduces. See README.
+
+numpy==2.4.6
+pandas==2.3.3
+scipy==1.17.1
+scikit-learn==1.9.1
+matplotlib==3.11.1
+seaborn==0.13.2
+biopython==1.88
+requests==2.34.2
