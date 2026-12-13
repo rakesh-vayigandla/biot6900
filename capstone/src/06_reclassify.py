@@ -98,11 +98,12 @@ def main():
         prec = tp/(tp+fp) if tp+fp else np.nan
         print(f"{thr:>10.2f} {tp+fp:>8d} {tp:>7d} {fn:>7d} {fp:>13d} {prec:>10.2f}")
 
+    apply_["p_sequence_only"] = results["sequence only"][2]
     apply_["structural_reason"] = [reason(r) for _, r in apply_.iterrows()]
     apply_["measured_frac_resistant"] = apply_.frac_resistant
     out = apply_.sort_values("p_resistant", ascending=False)[
-        ["DRUG","GENE","MUTATION","n_solo","p_resistant","measured_frac_resistant",
-         "dist_to_drug","rsa","pocket_rank","structural_reason"]]
+        ["DRUG","GENE","MUTATION","n_solo","p_resistant","p_sequence_only",
+         "measured_frac_resistant","dist_to_drug","rsa","pocket_rank","structural_reason"]]
     out.to_csv(os.path.join(RES, "reclassification_table.csv"), index=False)
     print(f"\nwrote results/reclassification_table.csv ({len(out)} uncertain mutations ranked)")
     print("\ntop 10 predicted resistance-causing among catalogue-uncertain mutations:")

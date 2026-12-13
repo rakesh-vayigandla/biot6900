@@ -110,6 +110,17 @@ def main():
                    cat_S=("PREDICTION", lambda s: int((s == "S").sum())))
               .reset_index())
     agg["frac_resistant"] = agg.n_resistant / agg.n_solo
+
+    # The catalogue's consensus call for the MUTATION, condensed from the per-isolate
+    # calls of the solo isolates that carry it. The catalogue grades mutations, so these
+    # per-isolate calls are near-unanimous; a strict majority is required before we credit
+    # the catalogue with a confident call, and anything short of that (including a tie) is
+    # "U". This is the split that script 06 trains on: R/S are what the catalogue already
+    # knows, U is the set it cannot call and that this project exists to triage.
+    n_called = agg.cat_R + agg.cat_S + agg.cat_U
+    agg["cat_label"] = np.where(agg.cat_R > n_called / 2, "R",
+                        np.where(agg.cat_S > n_called / 2, "S", "U"))
+
     agg["is_phylo_marker"] = [is_phylo(g, m) for g, m in zip(agg.GENE, agg.MUTATION)]
     agg["ref_aa"] = agg.MUTATION.str[0]
     agg["alt_aa"] = agg.MUTATION.str[-1]

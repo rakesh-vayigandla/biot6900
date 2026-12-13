@@ -4,3 +4,5 @@ data/structures/
 data/download.log
 # fpocket scratch
 *_out/
+# local virtualenv
+.venv/
