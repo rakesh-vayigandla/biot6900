@@ -131,10 +131,20 @@ one. Script 03 works around this by running in a temporary directory.
 
 ### `figures/`
 
-1. **`fig1_distance_vs_resistance.png`** - the mechanism finding, faceted by target.
-2. **`fig2_catalogue_uncertainty.png`** - how often the catalogue is uncertain, and how dangerous that is.
-3. **`fig3_model_comparison.png`** - AUC by feature block under both validation schemes.
-4. **`fig4_uncertain_roc.png`** - ROC on the held-out uncertain set, sequence versus sequence + structure.
+Filenames follow the order the figures were built; the numbering in the report follows
+reading order, so the two differ.
+
+| file | report | shows |
+|---|---|---|
+| `fig2_catalogue_uncertainty.png` | Figure 1 | How often the catalogue is uncertain, and how dangerous that uncertainty is. |
+| `fig3_model_comparison.png` | Figure 2 | AUC by feature block under both validation schemes. |
+| `fig1_distance_vs_resistance.png` | Figure 3 | The mechanism finding, faceted by target. |
+| `fig4_uncertain_roc.png` | Figure 4 | ROC on the held-out uncertain set, sequence versus sequence + structure. |
+
+### Report
+
+[`Capstone_Report.md`](Capstone_Report.md) and [`Capstone_Report.pdf`](Capstone_Report.pdf),
+9 pages. Rebuild with `./build_pdf.sh` (needs pandoc and Google Chrome).
 
 ## Method notes that matter
 
