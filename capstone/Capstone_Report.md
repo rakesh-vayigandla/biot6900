@@ -1,6 +1,6 @@
 # Structure-Informed Triage of Uncertain Tuberculosis Resistance Mutations
 
-## When a drug-resistance catalogue says "I don't know", the protein structure often does
+## When a drug-resistance catalogue says "I don't know", the protein structure often does, and the drug's mechanism says when it will not
 
 Rakesh Vayigandla · BIOT 6900, AI-Powered Biotech Workflows · Capstone · December 2026
 
@@ -61,18 +61,15 @@ Two things, deliberately coupled.
 
 **A decision-support prototype.** A ranked reclassification table for the mutations the
 catalogue cannot call, each carrying a predicted phenotype, a probability, and the
-structural reason behind the prediction, so that a clinician or a laboratory can see
-*why* the model flagged it rather than being asked to trust a number.
+structural reason behind it, so a laboratory can see *why* a mutation was flagged rather
+than being asked to trust a number.
 
-**The methods evidence underneath it.** A head-to-head comparison of sequence features
-against structural features, under two validation schemes, so that the question "does
-structure actually do the work here?" is answered with a measurement rather than a claim.
-This matters because a prototype that performs well tells you nothing about which part of
-it was load-bearing, and because the honest answer turned out to be more interesting than
-a uniform yes.
+**The methods evidence underneath it.** A head-to-head comparison of sequence against
+structural features under two validation schemes, so "does structure actually do the work
+here?" is answered with a measurement rather than a claim. The honest answer turned out to
+be more interesting than a uniform yes.
 
-Everything runs end to end from pinned dependencies; the repository README gives the
-commands.
+Everything runs end to end from pinned dependencies; the README gives the commands.
 
 ## 3. Data
 
@@ -83,7 +80,7 @@ All sources are openly available with no access agreement, verified on 2026-12-1
 | `CRyPTIC_reuse_table_20240917.csv` | 12,287 isolates, binary phenotype, MIC and quality grade for 13 drugs | 5.1 MB |
 | `MUTATIONS_GPI.csv.gz` | Per-isolate mutations with gene, amino acid change, position, synonymy and QC flags | 261 MB |
 | `PREDICTIONS.csv.gz` | CRyPTIC v1.31 catalogue calls per isolate-drug pair, values R / S / **U** | 29 MB |
-| RCSB PDB | 1SJ2 (KatG, heme bound), 5UH6 (RNA polymerase complex, rifampicin bound), 5BS8 (DNA gyrase complex, moxifloxacin bound) | small |
+| RCSB PDB | 1SJ2 (KatG, heme bound), 1ZID (InhA, isonicotinic-acyl-NADH adduct bound), 5UH6 (RNA polymerase complex, rifampicin bound), 5BS8 (DNA gyrase complex, moxifloxacin bound) | small |
 
 The `PREDICTIONS` table is what makes the project possible without reproducing an external
 catalogue: it carries CRyPTIC's own per-isolate R/S/U calls, so the uncertain set is
@@ -92,20 +89,26 @@ defined by the catalogue itself rather than by my reconstruction of it. The join
 
 ### Drug-target pairs
 
-Three drugs were chosen, and the choice was made on mechanism rather than convenience.
+Three drugs and **four** targets, chosen on mechanism rather than convenience.
 
-| Drug | Target gene | Structure | Resistance mechanism |
+| Drug | Target gene | Structure | Relationship to the drug |
 |---|---|---|---|
-| Isoniazid (INH) | *katG* | 1SJ2, heme bound | Enzyme **activates** the prodrug |
 | Rifampicin (RIF) | *rpoB* | 5UH6, rifampicin bound | Drug **binds** the protein directly |
 | Moxifloxacin (MXF) | *gyrA* | 5BS8, moxifloxacin bound | Drug binds the **protein-DNA complex** |
+| Isoniazid (INH) | *inhA* | 1ZID, INH-NAD adduct bound | **Activated** drug binds this protein |
+| Isoniazid (INH) | *katG* | 1SJ2, heme bound | Enzyme **activates** the prodrug |
 
-Three different mechanisms were deliberate. A structural signal that holds across all
-three cannot be an artifact of one binding site. As Section 6.4 shows, the signal did not
-hold across all three, and the way it failed is the most useful result in this report.
+**Isoniazid appears twice, and that is the control.** Isoniazid is a prodrug. KatG does not
+bind it as a target; KatG is the enzyme that oxidises it into the active INH-NAD adduct,
+and that adduct then binds and inhibits InhA. So within a single drug there is one
+activator and one binding target, and the mechanistic hypothesis makes **opposite
+predictions for them**: distance should predict resistance in *inhA* and should not in
+*katG*.
 
 Each structure has its drug or cofactor physically present in the crystal, which is what
-makes "distance to the drug" a measurable quantity rather than a docking estimate.
+makes "distance to the drug" a measurable quantity rather than a docking estimate. For
+*katG* there is no bound isoniazid, so the reference point is the heme, where the
+activation chemistry happens.
 
 ## 4. Methods
 
@@ -129,7 +132,8 @@ become a measure of linkage rather than of causation.
 Following the approach published catalogues use, a mutation earns phenotype evidence only
 from isolates where it is the **sole** candidate across that drug's relevant genes. For
 isoniazid the relevant set is *katG*, *fabG1*, *inhA* and *ahpC*; for rifampicin *rpoB*,
-*rpoA* and *rpoC*; for moxifloxacin *gyrA* and *gyrB*. Candidates are nonsynonymous coding
+*rpoA* and *rpoC*; for moxifloxacin *gyrA* and *gyrB*. Of these, *katG*, *inhA*, *rpoB* and
+*gyrA* are the four whose structures are modelled. Candidates are nonsynonymous coding
 SNPs that passed CRyPTIC's filters and are neither heterozygous nor null.
 
 The cost is real. Rifampicin loses 34.2% of its isolates as unattributable, because *rpoC*
@@ -156,9 +160,22 @@ Solo moxifloxacin isolates rose from 321 to 2,021.
 
 Two safeguards keep this from being label-fitting. The marker list is taken from prior
 literature rather than derived from these phenotypes, so it carries no information about
-the outcome. And the markers are **retained in the dataset**, flagged, where they serve as
-labelled negative controls: *katG* R463L sits 52.3 A from the heme and should not predict
-resistance, and it does not.
+the outcome. And the markers are **retained as labelled negative controls** rather than
+deleted.
+
+Making that second safeguard real took specific care. A marker cannot be credited from a
+solo isolate, since an isolate carrying both *katG* S315T and R463L cannot attribute
+anything to R463L. But isolates carrying **zero** non-lineage candidates are a clean
+experiment for exactly these variants, because the marker is then the only thing present.
+Labelled that way, all five sit far below their cohort base rates, which is what a
+non-resistance variant should do: *gyrA* E21Q is **2.7%** resistant across 5,451 control
+isolates against a 16.3% base rate, and *katG* R463L is **11.2%** across 2,513 against a
+49.0% base rate.
+
+They are flagged `is_phylo_marker` and **excluded from model training**: they exist to be
+checked, not learned from. They are also excluded from the Spearman correlations in
+Figure 3, since five known-susceptible variants sitting far from the drug would inflate
+every one of them.
 
 After attribution: **4,474 solo isoniazid isolates** across 244 *katG* mutations,
 **1,513 rifampicin** across 87 *rpoB* mutations, and **2,021 moxifloxacin** across 131
@@ -194,7 +211,7 @@ mutations.
 
 A mutation's label is resistant if more than half of its solo isolates measured resistant.
 For the benchmark a mutation needs at least 3 solo isolates to receive a label, giving
-**83 mutations, 48% of them resistance-associated**.
+**90 mutations, 50% of them resistance-associated**.
 
 ### 4.6 Feature blocks and models
 
@@ -221,16 +238,16 @@ mutation appears in both training and test. This is the leakage control from Mod
 applied here because the same mutation appears in many isolates.
 
 **Validation 2, leave-one-drug-out.** Train on two drug-target pairs, test on the third.
-This is the strong test. The three targets have different resistance mechanisms, so
-transfer across them would mean the model learned structural rules rather than one
-binding site.
+This is the strong test. The targets have different resistance mechanisms, so transfer
+across them would mean the model learned structural rules rather than one binding site.
+Isoniazid is held out as a drug, so its holdout set contains both *katG* and *inhA*.
 
 **The deliverable evaluation.** For the reclassification prototype the split is clinical
 rather than statistical: train **only** on mutations the catalogue already grades
 confidently, then apply to the ones it returns U for. That is exactly the real situation.
 The measured phenotypes of the uncertain mutations are never seen in training and are used
 only to score the result. The minimum support here is relaxed to 2 solo isolates, since
-the uncertain set is rare by construction, giving **62 training mutations and 79 held-out
+the uncertain set is rare by construction, giving **70 training mutations and 80 held-out
 uncertain mutations, of which 16 are genuinely resistance-causing**.
 
 The deployment model **drops the frequency feature entirely**. At deployment every target
@@ -245,10 +262,10 @@ Before asking whether the model can grade mutations the catalogue cannot, it is 
 checking the measured labels against the catalogue where the catalogue is confident. If
 these disagree badly, nothing downstream is trustworthy.
 
-Of 49 mutations with at least 3 solo isolates that the catalogue grades R or S, the
-measured majority phenotype agrees **85.7%** of the time. The disagreements are
-asymmetric and in the reassuring direction: of 7 catalogue-S mutations, **zero** measured
-resistant, while of 42 catalogue-R mutations, 7 measured susceptible. The catalogue is
+Of 56 mutations with at least 3 solo isolates that the catalogue grades R or S, the
+measured majority phenotype agrees **87.5%** of the time. The disagreements are
+asymmetric and in the reassuring direction: of 9 catalogue-S mutations, **zero** measured
+resistant, while of 47 catalogue-R mutations, 7 measured susceptible. The catalogue is
 conservative. It does not call something susceptible that turns out to be resistant; it
 sometimes calls something resistant that is not.
 
@@ -270,7 +287,7 @@ Five percent sounds manageable. The number that matters is what those pairs actu
 catalogue could not grade and whom current practice would have treated as susceptible.
 
 The per-drug breakdown is where the clinical picture separates. Among the uncertain pairs
-this project can reach, **44.1% of isoniazid pairs measured resistant**, against 14.0% for
+this project can reach, **41.3% of isoniazid pairs measured resistant**, against 14.0% for
 moxifloxacin and **3.6% for rifampicin**. These three numbers describe three different
 clinical situations under one label. Isoniazid uncertainty is close to a coin flip, which
 is the worst possible thing for a default-to-susceptible policy. Rifampicin uncertainty is
@@ -282,10 +299,17 @@ mutation is uncertain it is usually uncertain because it does nothing. Isoniazid
 is distributed across a large enzyme with many ways to break it, so its long tail is still
 full of real resistance determinants waiting to be catalogued.
 
-**Coverage, stated plainly.** Only **757 of the 1,553 uncertain pairs (48.7%)** carry a
-solo-attributable mutation in the gene whose structure is modelled here. The remainder sit
-in *inhA*, *ahpC*, *rpoC* and elsewhere. Roughly half of the clinical problem is outside
-this prototype's reach, and Section 8 returns to it.
+**Coverage, stated plainly.** Only **771 of the 1,553 uncertain pairs (49.6%)** carry a
+solo-attributable mutation in a gene whose structure is modelled here. Roughly half of the
+clinical problem is outside this prototype's reach, and Section 8 returns to it.
+
+Adding *inhA* was expected to help here and **barely did**, moving coverage from 48.7% to
+49.6%. The reason is worth stating because it is mechanistic rather than incidental: the
+dominant *inhA* resistance route is a mutation in its **promoter**, which raises how much
+InhA the cell makes so that the drug cannot inhibit it all. A promoter mutation changes
+expression, not shape, so there is no residue to measure and a structural method cannot
+reach it however good the structure is. Only coding *inhA* changes entered, and they are
+rare: 140 solo isolates across 19 mutations.
 
 ### 6.2 Structural features land where biology says they should
 
@@ -296,6 +320,9 @@ resistance positions should stand out on their own.
 | Residue | Known role | Distance to drug | In a pocket |
 |---|---|---|---|
 | *katG* S315 | The dominant isoniazid resistance position worldwide | **2.55 A** from heme | pocket #2 |
+| *inhA* I21 | Common isoniazid resistance position | **2.78 A** from the adduct | pocket #2 |
+| *inhA* S94 | Classic *inhA* resistance position | **3.48 A** from the adduct | pocket #7 |
+| *inhA* I194 | Common isoniazid resistance position | **2.94 A** from the adduct | pocket #2 |
 | *rpoB* S450 | The dominant rifampicin resistance position | **2.64 A** from rifampicin | interface |
 | *rpoB* H445 | Second most common rifampicin position | **3.12 A** from rifampicin | interface |
 | *gyrA* A90 | Common fluoroquinolone resistance position | **2.69 A** from moxifloxacin | interface |
@@ -305,6 +332,11 @@ resistance positions should stand out on their own.
 Every known resistance position is within about 5 A of its drug. The negative control sits
 52 A away. The pipeline is measuring what it claims to measure.
 
+The three *inhA* rows are the first evidence for Section 6.4. All three canonical *inhA*
+resistance positions hug the activated drug, exactly as the rifampicin and moxifloxacin
+positions hug theirs, and nothing in the pipeline was told that *inhA* is a binding
+target.
+
 ### 6.3 Structure adds real predictive signal
 
 ![**Figure 2.** Random forest AUC by feature block. Left: pooled across all three drugs under five-fold cross-validation grouped by mutation, so no mutation appears in both train and test (83 mutations). Right: leave-one-drug-out, training on two targets and testing on the third. The dashed line is chance.](figures/fig3_model_comparison.png)
@@ -313,85 +345,129 @@ Pooled, with grouped cross-validation, random forest AUC by block:
 
 | Feature block | AUC | Average precision |
 |---|---|---|
-| Sequence only | 0.740 | 0.734 |
-| Structure only | 0.840 | 0.815 |
-| **Sequence + structure** | **0.855** | **0.847** |
+| Sequence only | 0.694 | 0.732 |
+| Structure only | 0.816 | 0.796 |
+| **Sequence + structure** | **0.821** | **0.776** |
 
 Structure alone beats sequence alone by a wide margin, and the combination is best. Since
 sequence here includes observed frequency, this is a structural gain over and above what
 frequency explains.
 
 Feature importances make the same point directly. Across all fourteen features, the two
-distance features are ranked first and second and together account for **31.8%** of total
-importance, while observed frequency accounts for **6.8%**. The structural block carries
-49.4% of importance from 6 of 14 features. The model is not re-deriving a frequency prior
+distance features are ranked first and second and together account for **31.5%** of total
+importance, while observed frequency accounts for **7.0%**. The structural block carries
+52.1% of importance from 6 of 14 features. The model is not re-deriving a frequency prior
 and calling it structure.
 
 The leave-one-drug-out results are where the story stops being uniform:
 
 | Held out | Sequence | Structure | Both |
 |---|---|---|---|
-| Rifampicin / *rpoB* | 0.466 | 0.712 | **0.774** |
-| Moxifloxacin / *gyrA* | 0.689 | 0.847 | **0.883** |
-| Isoniazid / *katG* | 0.589 | 0.594 | **0.622** |
+| Rifampicin / *rpoB* | 0.496 | 0.750 | **0.778** |
+| Moxifloxacin / *gyrA* | 0.744 | 0.847 | **0.900** |
+| Isoniazid / *katG* + *inhA* | 0.702 | 0.668 | **0.752** |
 
-Structural rules learned on two targets transfer strongly to a third for rifampicin and
-moxifloxacin, and barely at all for isoniazid. A weaker version of this report would
-average those three numbers, call it 0.76 and move on. The difference between 0.883 and
-0.622 is not noise, and explaining it turned out to be the most valuable thing in the
-project.
+Structural rules learned on two drugs transfer to a third. Isoniazid is the weakest, and
+that number **rose from 0.622 to 0.752 when *inhA* was added**, because isoniazid's holdout
+set now contains a gene the method can actually predict. The drug that was hardest to
+transfer to is partly hard for a reason that is now identified and quantified rather than
+mysterious.
 
-### 6.4 The central finding: distance works for binding targets, not for a prodrug activator
+Note also that sequence-only on held-out rifampicin is **0.496, no better than chance**.
+Sequence features do not transfer across targets at all. Structure does.
 
-![**Figure 3.** Measured resistance against distance from the mutated residue to the bound drug or cofactor, faceted by target, for every mutation with at least 2 solo-attributable isolates. Marker area scales with support. The dotted line marks 15 A. The relationship is strong for rifampicin, moderate for moxifloxacin, and essentially absent for isoniazid, and the ordering tracks the drug's mechanism of action rather than data quality.](figures/fig1_distance_vs_resistance.png)
+### 6.4 The central finding: distance works where the drug binds, and the control is within one drug
 
-| Drug / target | Mechanism | Spearman rho | p | Mutations > 15 A from the drug |
-|---|---|---|---|---|
-| Rifampicin / *rpoB* | drug binds the protein directly | **-0.75** | 3e-08 | **0% resistant** (n = 11) |
-| Moxifloxacin / *gyrA* | drug binds the protein-DNA complex | **-0.51** | 0.003 | 7% resistant (n = 21) |
-| Isoniazid / *katG* | enzyme **activates** the prodrug | -0.32 | 0.017 | **53% resistant** (n = 24) |
+![**Figure 3.** Measured resistance against distance from the mutated residue to the bound drug or cofactor, faceted by target, for every mutation with at least 2 solo-attributable isolates. Marker area scales with support; hollow markers are the labelled lineage-marker controls, which are shown but excluded from the correlations. The x axis is shared so the panels are directly comparable. The three direct-binding targets come first and the prodrug activator last. The two isoniazid panels share a drug and differ only in the protein's relationship to it.](figures/fig1_distance_vs_resistance.png)
 
-For rifampicin the relationship is close to deterministic. Of eleven *rpoB* mutations more
-than 15 A from the rifampicin molecule, **not one** causes resistance. For moxifloxacin it
-is nearly as clean. For isoniazid, being far from the heme tells you essentially nothing:
-over half of distant *katG* mutations cause resistance anyway.
+| Drug / target | Relationship to the drug | Spearman rho | p | Resistant < 5 A | Resistant > 15 A |
+|---|---|---|---|---|---|
+| Rifampicin / *rpoB* | binds the protein | **-0.75** | 3e-08 | 69% (n = 22) | **0%** (n = 11) |
+| Moxifloxacin / *gyrA* | binds the protein-DNA complex | **-0.51** | 0.003 | 54% (n = 4) | 7% (n = 21) |
+| Isoniazid / *inhA* | **activated** drug binds it | **-0.66** | 0.051 | **91%** (n = 5) | no residues reach 15 A |
+| Isoniazid / *katG* | **activates** the prodrug | -0.32 | 0.017 | 77% (n = 7) | **53%** (n = 24) |
 
-The explanation is mechanistic, and once seen it is obvious. **Isoniazid is a prodrug.**
+The pattern is not "two drugs work and one does not". It is that **distance predicts
+resistance wherever the drug physically binds the protein, and only there**, and isoniazid
+appears on both sides of that line.
+
+For rifampicin the relationship is close to deterministic: of eleven *rpoB* mutations more
+than 15 A from the drug, **not one** causes resistance. Moxifloxacin is nearly as clean.
+For *katG*, being far from the heme tells you essentially nothing, because over half of
+distant *katG* mutations cause resistance anyway.
+
+**The explanation is mechanistic, and once seen it is obvious.** Isoniazid is a prodrug.
 KatG does not bind isoniazid as an inhibitor; it is the catalase-peroxidase that oxidises
-isoniazid into the species that actually kills the cell. Break KatG anywhere, by any
-means, and the drug is never switched on. A mutation that destabilises the fold, disrupts
-the heme pocket, or truncates the protein from 500 residues away produces resistance just
-as effectively as one in the active site. There is no binding interface for a distance to
-be measured from, because the drug is a substrate rather than a ligand.
+isoniazid into the species that actually kills the cell. Break KatG anywhere, by any means,
+and the drug is never switched on. A mutation that destabilises the fold, disrupts the heme
+pocket, or truncates the protein from hundreds of residues away produces resistance just as
+effectively as one in the active site. There is no binding interface for a distance to be
+measured from, because the drug is a **substrate** rather than a ligand.
 
-For rifampicin and moxifloxacin the drug is physically present at a site, and resistance
-means disrupting that site, so proximity is close to the whole story.
+#### The control, and why it closes the obvious objection
 
-This reframes the weak isoniazid transfer in Section 6.3. It is not a data-quality
-failure, and more isoniazid data would not fix it. It is the correct behaviour of a
-distance-based feature applied to a target where distance is not the operative variable.
-And it generalises into a rule that can be applied **before** running the method:
+The obvious objection is that isoniazid might simply be different for some reason unrelated
+to prodrug activation: worse data, a worse structure, a stranger protein. *inhA* answers
+that, because it is the **second isoniazid gene** and the thing the activated drug actually
+binds. The prediction was made in advance and recorded as a falsifiable test in the design
+document: distance should work for *inhA* even though it fails for *katG*, despite both
+being isoniazid genes measured on the same isolates by the same code.
 
-> Structure-based resistance triage should be expected to work for targets the drug binds
-> directly, and should not be expected to work for enzymes that activate a prodrug. The
+It holds. The cleanest way to see it is near against far, counting mutations whose
+measured majority phenotype is resistant:
+
+| Gene | Relationship | Within 5 A | Beyond 10 A |
+|---|---|---|---|
+| *rpoB* | binds | 14/22 | **0/14** |
+| *gyrA* | binds | 3/4 | **1/21** |
+| *inhA* | binds | **5/5** | **1/4** |
+| *katG* | activates | 5/7 | **20/36** |
+
+***katG* is the only gene in which distant mutations cause resistance.** Every *inhA*
+mutation within 5 A is resistance-causing and only one of four beyond 10 A is; Fisher's
+exact test on that split gives p = 0.048. Pooling the three binding targets against the
+activator makes the contrast plainest: pooled, the binding targets give rho = **-0.704**
+(p = **3.2e-13**) with **1 of 33** mutations beyond 15 A resistant, against **11 of 24**
+for *katG*.
+
+**Stated honestly, *inhA* alone is suggestive rather than conclusive.** Nine mutations,
+rho = -0.66, p = 0.051, which is borderline. InhA is also a small protein, 269 residues
+with a centrally bound ligand, so almost none of its residues reach 15 A and it cannot
+probe the far regime the way *katG* can. What is conclusive is not *inhA* on its own but
+the contrast: a within-drug comparison that splits exactly along the mechanistic line,
+in the direction predicted before the data was examined.
+
+#### The rule
+
+This reframes the weak isoniazid transfer in Section 6.3. It is not a data-quality failure,
+and more isoniazid data would not fix it. It is the correct behaviour of a distance-based
+feature applied to a protein where distance is not the operative variable, and it
+generalises into a rule that can be applied **before** running the method:
+
+> Structure-based resistance triage should be expected to work for proteins the drug
+> binds, and should not be expected to work for enzymes that activate a prodrug. The
 > drug's mechanism of action tells you which case you are in, in advance, without needing
 > any data.
 
-That rule is worth more than a uniform result would have been. A method that works on
-average for unexplained reasons is a benchmark. A method with a stated domain of
-applicability and a mechanistic reason for its boundary is something a laboratory can
-actually decide whether to adopt.
+Note the rule is about the **protein's relationship to the drug**, not about the drug. The
+same drug can sit on both sides of it, and in isoniazid's case it does.
+
+A method that works on average for unexplained reasons is a benchmark. A method with a
+stated domain of applicability and a mechanistic reason for its boundary is something a
+laboratory can decide whether to adopt. One caveat on scope: the rule rests on **one**
+prodrug activator, since *inhA* strengthens the binding-target side of the comparison and
+not the activator side. Section 9 names the test that would fix that.
 
 ### 6.5 The deliverable: triaging the mutations the catalogue cannot call
 
 ![**Figure 4.** ROC on the 79 held-out catalogue-uncertain mutations, 16 of which are genuinely resistance-causing. The model was trained only on catalogue-confident mutations and never saw these phenotypes. Current practice, treating every uncertain call as susceptible, sits at the origin and catches none of the 16.](figures/fig4_uncertain_roc.png)
 
-Trained on 62 catalogue-confident mutations and applied to 79 the catalogue returns U for:
+Trained on 70 catalogue-confident mutations and applied to 80 the catalogue returns U for:
 
 | Model | AUC on the uncertain set | Average precision |
 |---|---|---|
-| Sequence only | 0.698 | 0.347 |
-| **Sequence + structure** | **0.772** | **0.461** |
+| Sequence only | 0.682 | 0.322 |
+| **Sequence + structure** | **0.758** | **0.437** |
 
 The structural gain survives the realistic split. Against a baseline that catches nothing
 by construction, the comparison at a working threshold:
@@ -399,19 +475,20 @@ by construction, the comparison at a working threshold:
 | Threshold | Flagged | Caught (of 16) | Missed | False alarms | Precision |
 |---|---|---|---|---|---|
 | 0.30 | 48 | 14 | 2 | 34 | 0.29 |
-| 0.40 | 41 | 13 | 3 | 28 | 0.32 |
-| **0.50** | **38** | **13** | **3** | **25** | **0.34** |
+| 0.40 | 44 | 13 | 3 | 31 | 0.30 |
+| **0.50** | **36** | **12** | **4** | **24** | **0.33** |
 | 0.60 | 29 | 11 | 5 | 18 | 0.38 |
-| 0.70 | 21 | 9 | 7 | 12 | 0.43 |
+| 0.70 | 20 | 9 | 7 | 11 | 0.45 |
 | Current practice | 0 | **0** | **16** | 0 | n/a |
 
-At a 0.5 threshold the prototype flags 38 of 79 uncertain mutations and catches **13 of
-the 16** that genuinely cause resistance. Current practice catches zero.
+At a 0.5 threshold the prototype flags 36 of 80 uncertain mutations and catches **12 of
+the 16** that genuinely cause resistance. Current practice catches zero. Loosening the
+threshold to 0.30 catches **14 of 16**, at the cost of 34 false alarms.
 
 The per-drug breakdown follows the mechanism finding and the maturity finding exactly.
-Isoniazid contributes 12 of the 16 true positives and the model catches 10 of them.
-Moxifloxacin contributes 4 and the model catches 3. Rifampicin contributes **none**: all
-12 of its uncertain mutations are genuinely susceptible, which is consistent with a mature
+Isoniazid contributes 12 of the 16 true positives, all in *katG*, and the model catches 9
+of them. Moxifloxacin contributes 4 and the model catches 3. Rifampicin contributes
+**none**: all 12 of its uncertain mutations are genuinely susceptible, which is consistent with a mature
 catalogue whose remaining uncertainty is benign, and which means the prototype cannot be
 meaningfully evaluated on rifampicin at all.
 
@@ -420,13 +497,16 @@ Each prediction carries a readable reason. Two examples from the top of the tabl
 | Mutation | p(resistant) | Measured | Reason given |
 |---|---|---|---|
 | *katG* W91R | 0.99 | 1.00 | 6.8 A from heme; buried; pocket #2; non-conservative substitution |
-| *gyrA* D94H | 0.88 | 0.73 | 5.1 A from moxifloxacin; partly exposed; non-conservative substitution |
+| *gyrA* D94H | 0.92 | 0.73 | 5.1 A from moxifloxacin; partly exposed; non-conservative substitution |
 
 *gyrA* D94H is the clearest success. Position 94 is the most common fluoroquinolone
 resistance position in the world, but this particular substitution to histidine was below
 the catalogue's confidence threshold. Thirty solo isolates carry it and 73% measured
-resistant. The model assigns it 0.88 on structural grounds alone: 5.1 A from the drug, a
+resistant. The model assigns it 0.92 on structural grounds alone: 5.1 A from the drug, a
 non-conservative substitution at a known interface.
+
+Only one *inhA* mutation reaches the uncertain set, and it is genuinely susceptible, so
+*inhA*'s contribution to this report is scientific rather than operational.
 
 ### 6.6 Where it fails, volunteered
 
@@ -438,15 +518,16 @@ protein. It does not. Either the fold tolerates it in a way a static structure c
 show, or 3 isolates is too thin a measurement to trust. Both are plausible and the data
 cannot separate them.
 
-**The three missed resistance mutations** are *katG* G279D, *katG* R145P and *gyrA*
-A288D. All three have exactly 2 solo isolates, and all three sit far from the drug, at
-10.0 A, 11.0 A and 25.4 A. Two are in *katG*, which is precisely where Section 6.4 says
-distance should fail. The model's failures are concentrated where the mechanism analysis
-predicts they will be, which is at least a coherent failure mode rather than a random one.
+**The four missed resistance mutations** are *katG* N596T, *katG* G279D, *katG* R145P and
+*gyrA* A288D. All four have exactly 2 solo isolates, and all four sit far from the drug,
+at 37.6 A, 10.0 A, 11.0 A and 25.4 A. Three are in *katG*, which is precisely where
+Section 6.4 says distance should fail. The model's failures are concentrated where the
+mechanism analysis predicts they will be, which is a coherent failure mode rather than a
+random one.
 
 ## 7. What this means in practice
 
-**The output is triage, not a verdict.** At a 0.5 threshold, precision is 0.34: roughly
+**The output is triage, not a verdict.** At a 0.5 threshold, precision is 0.33: roughly
 two false alarms for every true one. That is poor as a diagnostic and perfectly reasonable
 as a **prioritisation tool for confirmatory phenotypic testing**. The realistic deployment
 is a laboratory holding hundreds of uncertain isolates and a limited budget for culture-
@@ -454,31 +535,40 @@ based drug susceptibility testing. Ranking that queue so the mutations most like
 matter are tested first is a real operational gain, and the cost of a false alarm in that
 setting is one extra culture rather than one wrong prescription.
 
-Framed that way the asymmetry is correct. Missing a resistance mutation means a patient on
-a failing drug. A false alarm means a plate.
+Framed that way the asymmetry is correct: a miss means a patient on a failing drug, a
+false alarm means a plate.
 
 **It is a catalogue accelerant, not a catalogue replacement.** The gap this fills is
 temporal. A mutation is uncertain because the world has not yet accumulated enough
 observations of it, and eventually it will. Structural prediction offers a principled
 guess in the interim, and more usefully, it tells you which observations to go and get.
 
-**It carries its own domain of applicability.** The mechanism finding means the method
-should be deployed on direct drug-binding targets, *rpoB*, *gyrA*, and by extension
-*embB*, *pncA* and *rrs*, and should not be relied on for prodrug activators such as
-*katG* and *ethA*. This is knowable before any data is collected. In practice, isoniazid
-is where the uncertain calls are most dangerous (44.1% resistant) and also where this
-method is weakest, which is an uncomfortable but important thing to state rather than
-average away.
+**It carries its own domain of applicability, and the unit is the gene, not the drug.**
+The method should be deployed on proteins the drug binds, *rpoB*, *gyrA*, *inhA*, and by
+extension *embB*, *pncA* and *rrs*, and should not be relied on for prodrug activators such
+as *katG* and *ethA*. This is knowable before any data is collected.
+
+The *inhA* result sharpens this. Because isoniazid has both an activator and a binding
+target, "is this drug suitable for structural triage?" is the wrong question; the right one
+is **"is this gene a binding target for this drug?"**, and for one drug the answer can
+differ gene by gene. A deployment would route each gene separately rather than enabling the
+method per drug.
+
+That said, the uncomfortable fact stands: isoniazid is where the uncertain calls are most
+dangerous (41.3% resistant), and the gene carrying almost all of that danger is *katG*,
+the one gene the method handles worst. All 12 isoniazid true positives in the uncertain
+set are in *katG*. Being able to explain why does not make the prototype better at them.
 
 ## 8. Limitations
 
 Stated in order of how much they constrain the conclusions.
 
-1. **Coverage is 48.7%.** Only 757 of 1,553 uncertain pairs involve a mutation in a
-   modelled gene. The rest are in *inhA*, *ahpC* and *rpoC*, and the *inhA* promoter in
-   particular is a major isoniazid resistance route that this project does not touch
-   because it is a promoter rather than a coding change, so there is no residue to measure.
-   About half the clinical problem is untouched.
+1. **Coverage is 49.6%.** Only 771 of 1,553 uncertain pairs involve a mutation in a
+   modelled gene. Adding *inhA* moved this by less than one point, because the dominant
+   *inhA* resistance route is a **promoter** mutation that changes how much protein is made
+   rather than its shape. There is no residue to measure, so no structural method can reach
+   it. The remainder sit in *ahpC*, *rpoC* and elsewhere. About half the clinical problem
+   is untouched, and part of that half is untouchable by this class of method.
 
 2. **Precision is low**, 0.34 at the working threshold, which is why the framing throughout
    is triage. A clinically deployable version would need either better features or a
@@ -489,30 +579,43 @@ Stated in order of how much they constrain the conclusions.
    in this report is really a statement about catalogue maturity, not about the model.
 
 4. **Support is thin.** The reclassification set requires only 2 solo isolates per
-   mutation, so individual measured fractions are noisy, and all three missed positives
-   and the worst false positive sit at that minimum. A 2-isolate "measured 100% resistant"
-   is two observations.
+   mutation, so individual measured fractions are noisy, and all four missed positives sit
+   at that minimum. A 2-isolate "measured 100% resistant" is two observations. The same
+   caution applies to *inhA*, where the whole distance analysis rests on 9 mutations and
+   p = 0.051.
 
 5. **One static structure per target.** No conformational ensemble, no molecular dynamics,
    no free-energy calculation. Resistance mutations that act through dynamics or stability
    rather than geometry are invisible to these features, which is very likely part of why
    *katG* resists prediction. These were explicit non-goals given five days.
 
-6. **Three drugs, one organism.** The mechanistic rule in Section 6.4 is derived from a
-   two-against-one comparison. It is coherent and it is supported, but it rests on one
-   prodrug example.
+6. **One prodrug activator, one organism.** Adding *inhA* made this a comparison of three
+   binding targets against one activator, and supplied a within-drug control that removes
+   the "isoniazid is just different" objection. It did not add a second **activator**, so
+   the rule still rests on a single example of the case it predicts will fail. Section 9
+   names the test that would fix this.
 
-7. **The 83-mutation benchmark is small.** Grouped cross-validation on 83 examples gives
+7. **The 90-mutation benchmark is small.** Grouped cross-validation on 90 examples gives
    AUC estimates with wide confidence intervals. The leave-one-drug-out results are the
-   more trustworthy half of Section 6.3 precisely because they are harder.
+   more trustworthy half of Section 6.3 precisely because they are harder. Adding *inhA*
+   moved the pooled figure from 0.855 to 0.821 and the deliverable from 0.772 to 0.758;
+   at this sample size those differences are noise, and they are reported rather than
+   selected against.
 
 ## 9. What I would do next
 
-**Add the missing genes.** *inhA*, *ahpC* and *rpoC* would raise coverage from 48.7%
-toward the full uncertain set. *inhA* has structures with its inhibitor bound and would
-test the mechanism rule from the other side: it is a direct binding target for the
-*activated* form of isoniazid, so distance should work there even though it fails for
-*katG*. That is a clean, falsifiable prediction this report makes.
+**Handle promoter and expression variants, which is where the coverage actually is.**
+Adding *inhA* raised coverage by less than one point, and the reason is instructive: the
+major *inhA* resistance route is a promoter mutation, and roughly half of all uncertain
+pairs involve variants with no residue to measure. Reaching them needs a different kind of
+feature entirely, something about expression rather than shape. *ahpC* and *rpoC* are the
+remaining coding genes and are worth adding, but they will not close the gap on their own.
+
+**Confirm the rule with a second prodrug activator.** This is the most important next step,
+because the rule currently rests on one example of the failing case. Ethionamide is
+activated by EthA, exactly as isoniazid is by KatG. The rule predicts distance-based
+features should fail for *ethA* too. If they do not, the mechanistic account is wrong. That
+is the cleanest falsification test available and it should be run first.
 
 **Replace distance with stability.** The *katG* failure points directly at the fix. A
 predicted change in folding free energy, from FoldX or a learned predictor, would capture
@@ -520,9 +623,10 @@ loss-of-function anywhere in the protein, which is exactly the mechanism distanc
 see. I would expect this to help *katG* substantially and the binding targets marginally,
 and that asymmetry would be a strong confirmation of the mechanistic account.
 
-**Test the rule on a fourth drug.** Ethionamide is activated by EthA, another prodrug
-activator. The rule predicts distance-based features should fail there too. One more
-prodrug would turn a two-against-one comparison into something closer to evidence.
+**Stop imputing missing structure.** Fifteen of the 80 uncertain mutations have no
+structural data, the model fills them with the training median, and not one of them is
+resistance-causing. Treating missing structure as missing would remove several false alarms
+at no cost to recall. See the appendix.
 
 **Calibrate properly.** The probabilities are used as a ranking, and reported as a
 ranking, but a deployed triage tool should have calibrated probabilities so that a
@@ -531,28 +635,40 @@ laboratory can set a threshold against its own testing budget.
 ## 10. Conclusion
 
 An established tuberculosis resistance catalogue declines to call 5.3% of isolate-drug
-pairs, and 23.0% of those pairs are genuinely resistant, including 44.1% of the isoniazid
+pairs, and 23.0% of those pairs are genuinely resistant, including 41.3% of the isoniazid
 pairs this project can reach. Current practice treats all of them as susceptible.
 
 Protein structure carries real information about those cases. On mutations the catalogue
-grades confidently, adding structural features raises random forest AUC from 0.740 to
-0.855 under cross-validation grouped by mutation, with distance to the drug the single
+grades confidently, adding structural features raises random forest AUC from 0.694 to
+0.821 under cross-validation grouped by mutation, with distance to the drug the single
 most important feature and observed frequency well behind it. On the clinically honest
 split, training only on catalogue-confident mutations and applying to the uncertain ones,
-structure raises AUC from 0.698 to 0.772 and the prototype catches 13 of the 16 genuinely
+structure raises AUC from 0.682 to 0.758 and the prototype catches 12 of the 16 genuinely
 resistance-causing mutations that current practice catches none of.
 
 The information is not uniformly available, and the pattern in its availability is the
-result worth carrying away. Distance to the drug predicts resistance almost
-deterministically for rifampicin, whose drug binds *rpoB* directly, strongly for
-moxifloxacin, and not at all for isoniazid, because KatG activates a prodrug rather than
-binding one and can be disabled from anywhere in the protein. The method therefore comes
-with a stated boundary and a mechanistic reason for it, and the drug's mechanism of action
-tells you which side of that boundary you are on before you start.
+result worth carrying away. **Distance to the drug predicts resistance wherever the drug
+physically binds the protein, and only there.** It does so almost deterministically for
+*rpoB*, strongly for *gyrA*, and strongly again for *inhA*. It fails for *katG*, because
+KatG activates a prodrug rather than binding one and can therefore be disabled from
+anywhere in the protein.
 
-For the targets on the right side of it, structure can grade mutations that frequency
-cannot, which is precisely the long tail where catalogues fail and where patients are
-currently being treated on a default rather than on evidence.
+The decisive evidence is that isoniazid sits on **both** sides of that line. *katG*
+activates the drug and *inhA* binds its activated form, and the two genes split exactly as
+predicted, on the same isolates and through the same code. Across the three binding targets
+only 1 of 33 mutations more than 15 A from the drug causes resistance; for *katG* it is 11
+of 24. That makes the boundary a property of the protein's relationship to the drug rather
+than an artifact of one dataset, and the drug's mechanism of action tells you which side
+you are on before any data is collected.
+
+Two things this does not do should be said alongside that. Half the clinical problem is out
+of reach, much of it permanently, because promoter and expression variants have no residue
+to measure. And the rule still rests on a single example of the failing case, so the first
+thing worth doing next is to try to break it with a second prodrug.
+
+For the targets on the right side of the boundary, structure can grade mutations that
+frequency cannot, which is precisely the long tail where catalogues fail and where patients
+are currently being treated on a default rather than on evidence.
 
 ## References
 
@@ -584,48 +700,46 @@ and their association with drug resistance, second edition. Geneva, 2023.
 
 ## Appendix: the top of the reclassification table
 
-The 18 highest-ranked of the 79 catalogue-uncertain mutations, as the prototype emits them.
+The 18 highest-ranked of the 80 catalogue-uncertain mutations, as the prototype emits them.
 "Measured" is the fraction of that mutation's solo-attributable isolates that tested
 resistant, and was never seen during training. "Correct" marks a prediction above the 0.5
-threshold that the measurement confirms. The full 79-row table is
+threshold that the measurement confirms. The full 80-row table is
 `results/reclassification_table.csv`.
 
 | Drug | Mutation | Solo isolates | p(resistant) | Measured | Correct | Structural reason given |
 |---|---|---|---|---|---|---|
 | INH | *katG* W91R | 2 | 0.99 | 1.00 | **yes** | 6.8 A from heme; buried; pocket #2; non-conservative substitution |
-| INH | *katG* G234R | 3 | 0.98 | 0.00 | no | 7.3 A from heme; buried; non-conservative substitution |
-| INH | *katG* Y98C | 2 | 0.97 | 1.00 | **yes** | 6.8 A from heme; buried; pocket #2; non-conservative substitution |
-| INH | *katG* Y413H | 4 | 0.96 | 0.25 | no | 9.4 A from heme; buried; pocket #3 |
-| MXF | *gyrA* S536R | 2 | 0.94 | 0.00 | no | non-conservative substitution |
+| INH | *katG* G234R | 3 | 0.99 | 0.00 | no | 7.3 A from heme; buried; non-conservative substitution |
+| MXF | *gyrA* S536R | 2 | 0.97 | 0.00 | no | non-conservative substitution |
+| INH | *katG* Y98C | 2 | 0.96 | 1.00 | **yes** | 6.8 A from heme; buried; pocket #2; non-conservative substitution |
+| RIF | *rpoB* S493W | 2 | 0.96 | 0.00 | no | 8.3 A from rifampicin; buried; non-conservative substitution |
+| INH | *katG* Y413H | 4 | 0.95 | 0.25 | no | 9.4 A from heme; buried; pocket #3 |
 | INH | *katG* I266T | 2 | 0.93 | 0.00 | no | 3.7 A from heme; buried; pocket #2; non-conservative substitution |
-| RIF | *rpoB* S493W | 2 | 0.93 | 0.00 | no | 8.3 A from rifampicin; buried; non-conservative substitution |
-| INH | *katG* D189G | 2 | 0.92 | 1.00 | **yes** | 20.3 A from heme; buried; pocket #20; non-conservative substitution |
-| INH | *katG* H97L | 2 | 0.90 | 0.00 | no | 6.7 A from heme; buried; pocket #2; non-conservative substitution |
-| INH | *katG* P232A | 3 | 0.89 | 1.00 | **yes** | 3.8 A from heme; buried; pocket #2; non-conservative substitution |
-| MXF | *gyrA* D94H | 30 | 0.88 | 0.73 | **yes** | 5.1 A from moxifloxacin; partly exposed; non-conservative substitution |
-| INH | *katG* P232S | 2 | 0.86 | 1.00 | **yes** | 3.8 A from heme; buried; pocket #2; non-conservative substitution |
-| MXF | *gyrA* G88C | 22 | 0.82 | 0.91 | **yes** | 4.2 A from moxifloxacin; buried; non-conservative substitution |
-| MXF | *gyrA* D639G | 2 | 0.81 | 0.50 | no | non-conservative substitution |
-| MXF | *gyrA* S698L | 4 | 0.80 | 0.25 | no | non-conservative substitution |
+| MXF | *gyrA* D94H | 30 | 0.92 | 0.73 | **yes** | 5.1 A from moxifloxacin; partly exposed; non-conservative substitution |
+| INH | *katG* D189G | 2 | 0.89 | 1.00 | **yes** | 20.3 A from heme; buried; pocket #20; non-conservative substitution |
+| MXF | *gyrA* D639G | 2 | 0.89 | 0.50 | no | non-conservative substitution |
+| INH | *katG* P232A | 3 | 0.88 | 1.00 | **yes** | 3.8 A from heme; buried; pocket #2; non-conservative substitution |
+| MXF | *gyrA* S698L | 4 | 0.88 | 0.25 | no | non-conservative substitution |
+| INH | *katG* H97L | 2 | 0.85 | 0.00 | no | 6.7 A from heme; buried; pocket #2; non-conservative substitution |
+| INH | *katG* P232S | 2 | 0.85 | 1.00 | **yes** | 3.8 A from heme; buried; pocket #2; non-conservative substitution |
+| MXF | *gyrA* G88C | 22 | 0.84 | 0.91 | **yes** | 4.2 A from moxifloxacin; buried; non-conservative substitution |
+| MXF | *gyrA* N282K | 5 | 0.79 | 0.20 | no | 16.7 A from moxifloxacin; partly exposed |
 | INH | *katG* N138H | 2 | 0.79 | 1.00 | **yes** | 8.4 A from heme; buried |
-| INH | *katG* L298S | 2 | 0.78 | 0.50 | no | 14.9 A from heme; buried; pocket #13; non-conservative substitution |
-| INH | *katG* A106V | 2 | 0.77 | 1.00 | **yes** | 6.4 A from heme; buried |
+| MXF | *gyrA* T638I | 2 | 0.79 | 0.00 | no | non-conservative substitution |
 
 Two things are worth reading off this table directly.
 
 The successes cluster in *katG* positions 91 to 232, a stretch lining the heme pocket.
 This is the part of Section 6.4 that cuts the other way: a prodrug activator cannot be
-predicted structurally *as a whole*, but the residues that form its active site still can
-be. The mechanism finding is a statement about the gene-wide average, not a blanket
-prohibition.
+predicted structurally *as a whole*, but the residues forming its active site still can be.
+The mechanism finding is a statement about the gene-wide average, not a blanket
+prohibition, and *inhA* is the same point made from the other direction.
 
-The clearest avoidable failure is imputation. Fifteen of the 79 uncertain mutations have
-**no structural data at all**, all of them in *gyrA* at positions beyond the region
-resolved in 5BS8. The model fills their structural features with the training median,
-which hands them plausible-looking values they have not earned, and *gyrA* S536R, D639G
-and S698L ride that into the top 15 despite measuring 0.00, 0.50 and 0.25. The
-correction is available and was not made in time: **not one of those fifteen mutations is
-resistance-causing**, so absent structural coverage is itself a weak negative signal.
-Treating missing structure as missing rather than as median would remove three of the
-false alarms in the table above at no cost to recall. This is the first thing I would
-change.
+The clearest avoidable failure is imputation. Fifteen of the 80 uncertain mutations have
+**no structural data at all**, all in *gyrA* beyond the region resolved in 5BS8. The model
+fills their structural features with the training median, handing them plausible-looking
+values they have not earned, and *gyrA* S536R, D639G, S698L and T638I ride that into the
+top 18 despite measuring 0.00, 0.50, 0.25 and 0.00. Yet **not one of those fifteen is
+resistance-causing**, so absent coverage is itself a weak negative signal. Treating missing
+structure as missing rather than as median would remove four false alarms above at no cost
+to recall. It is the first thing I would change.

@@ -30,7 +30,7 @@ with a predicted phenotype, a probability, and the structural reason behind it:
 | drug | gene | mutation | n | p(resistant) | measured | structural reason |
 |---|---|---|---|---|---|---|
 | INH | katG | W91R | 2 | 0.99 | 1.00 | 6.8 A from HEM; buried; pocket #2; non-conservative substitution |
-| MXF | gyrA | D94H | 30 | 0.88 | 0.73 | 5.1 A from MFX; partly exposed; non-conservative substitution |
+| MXF | gyrA | D94H | 30 | 0.92 | 0.73 | 5.1 A from MFX; partly exposed; non-conservative substitution |
 
 Full table: [`results/reclassification_table.csv`](results/reclassification_table.csv).
 
@@ -40,31 +40,45 @@ Full table: [`results/reclassification_table.csv`](results/reclassification_tabl
 |---|---|
 | Isolate-drug pairs the catalogue cannot call | **1,553 of 29,314** (5.3%) |
 | Of those, actually resistant by measured MIC | **23.0%** |
-| Catalogue-uncertain mutations triaged | 79 (16 genuinely resistance-causing) |
-| Sequence features alone, AUC | 0.698 |
-| **Sequence + structure, AUC** | **0.772** |
-| Resistance-causing mutations caught at p >= 0.5 | **13 of 16** |
+| Catalogue-uncertain mutations triaged | 80 (16 genuinely resistance-causing) |
+| Sequence features alone, AUC | 0.682 |
+| **Sequence + structure, AUC** | **0.758** |
+| Resistance-causing mutations caught at p >= 0.5 | **12 of 16** (14 at p >= 0.30) |
 | Current practice (uncertain treated as susceptible) catches | **0 of 16** |
 
 The structural gain also holds on the full modelled set under cross-validation grouped by
-mutation: random forest AUC rises from **0.740** (sequence) to **0.855** (sequence +
-structure) across 83 mutations.
+mutation: random forest AUC rises from **0.694** (sequence) to **0.821** (sequence +
+structure) across 90 mutations.
 
-**The central finding is mechanistic.** Distance from the mutated residue to the bound
-drug predicts resistance for targets the drug binds directly, and not for an enzyme that
-activates a prodrug:
+**The central finding is mechanistic, and isoniazid is the control.** Distance from the
+mutated residue to the bound drug predicts resistance wherever the drug **binds** the
+protein, and fails for the enzyme that **activates** the prodrug. Counting mutations whose
+measured majority phenotype is resistant:
 
-| drug / target | mechanism | Spearman rho | mutations > 15 A from drug |
-|---|---|---|---|
-| rifampicin / rpoB | drug binds the protein directly | **-0.75** (p = 3e-08) | 0% resistant (n = 11) |
-| moxifloxacin / gyrA | drug binds the protein-DNA complex | **-0.51** (p = 0.003) | 7% resistant (n = 21) |
-| isoniazid / katG | enzyme **activates** the prodrug | -0.32 (p = 0.017) | **53% resistant** (n = 24) |
+| gene | drug | relationship | Spearman rho | within 5 A | beyond 10 A |
+|---|---|---|---|---|---|
+| *rpoB* | rifampicin | drug binds it | **-0.75** (p = 3e-08) | 14/22 | **0/14** |
+| *gyrA* | moxifloxacin | drug binds it (with DNA) | **-0.51** (p = 0.003) | 3/4 | **1/21** |
+| *inhA* | isoniazid | **activated** drug binds it | **-0.66** (p = 0.051) | **5/5** | **1/4** |
+| *katG* | isoniazid | **activates** the prodrug | -0.32 (p = 0.017) | 5/7 | **20/36** |
 
-katG does not bind isoniazid; it switches the prodrug on. Breaking the enzyme anywhere
-causes resistance, so there is no binding site for a distance to be measured from. This
-explains the weak isoniazid transfer in leave-one-drug-out validation as mechanism rather
-than noise, and it yields a rule that can be applied before running the method: use
-structure-based triage on direct drug-binding targets.
+***katG* is the only gene in which distant mutations cause resistance.** It does not bind
+isoniazid; it switches the prodrug on, so breaking the enzyme anywhere confers resistance
+and there is no binding site for a distance to be measured from.
+
+The decisive part is that **isoniazid appears on both sides of the line**. *katG* activates
+the drug and *inhA* binds its activated form, so the comparison is within a single drug, on
+the same isolates, through the same code. Pooled, the three binding targets give rho =
+**-0.704** (p = 3.2e-13) with **1 of 33** mutations beyond 15 A resistant, against **11 of
+24** for *katG*.
+
+Stated honestly, *inhA* on its own is suggestive rather than conclusive: 9 mutations,
+p = 0.051, and InhA is a small protein whose residues barely reach 15 A. What is conclusive
+is the contrast, which was predicted in advance and came out in the predicted direction.
+
+The rule this yields can be applied **before** running the method: use structure-based
+triage on proteins the drug binds, not on prodrug activators. Note the unit is the **gene**,
+not the drug.
 
 ## How to run it
 
@@ -110,8 +124,8 @@ one. Script 03 works around this by running in a temporary directory.
 |---|---|
 | `01_download_data.py` | Fetches the four CRyPTIC tables from the EBI FTP mirror and four structures from RCSB. Idempotent; logs to `data/download.log`. |
 | `02_build_cohort.py` | Reshapes phenotypes to long form, joins them to the v1.31 catalogue's per-isolate calls, filters to HIGH/MEDIUM quality and binary R/S, and quantifies how often the catalogue returns U. |
-| `03_structural_features.py` | Per-residue structural features from the PDB entries: distance to the bound drug or cofactor, Shrake-Rupley solvent accessibility (computed in the full biological assembly, not the isolated chain), relative SASA against Tien et al. 2013 maxima, and fpocket pocket rank and druggability. Resolves the PDB-to-gene numbering offsets. |
-| `04_mutation_dataset.py` | Streams the 261 MB mutation table in chunks, applies **solo-mutation attribution**, excludes lineage markers from attribution, and aggregates to one row per mutation with its measured resistance fraction and the catalogue's consensus call. |
+| `03_structural_features.py` | Per-residue structural features for the four targets (*katG* 1SJ2, *inhA* 1ZID, *rpoB* 5UH6, *gyrA* 5BS8): distance to the bound drug or cofactor, Shrake-Rupley solvent accessibility (computed in the full biological assembly, not the isolated chain), relative SASA against Tien et al. 2013 maxima, and fpocket pocket rank and druggability. Resolves the PDB-to-gene numbering offsets, which must be derived against the numbering Biopython reports (mmCIF `auth_seq_id`). |
+| `04_mutation_dataset.py` | Streams the 261 MB mutation table in chunks, applies **solo-mutation attribution**, excludes lineage markers from attribution while retaining them as labelled negative controls, and aggregates to one row per mutation with its measured resistance fraction and the catalogue's consensus call. |
 | `05_model.py` | The structure-versus-sequence benchmark. Three feature blocks, two models, two validation schemes: GroupKFold by mutation, and leave-one-drug-out. |
 | `06_reclassify.py` | **The deliverable.** Trains only on catalogue-known mutations, applies to catalogue-uncertain ones, scores against their held-out measured phenotypes, and writes the ranked table with structural reasons. |
 | `07_figures.py` | The four report figures. Okabe-Ito palette, validated colourblind-safe. |
@@ -144,7 +158,7 @@ reading order, so the two differ.
 ### Report
 
 [`Capstone_Report.md`](Capstone_Report.md) and [`Capstone_Report.pdf`](Capstone_Report.pdf),
-9 pages. Rebuild with `./build_pdf.sh` (needs pandoc and Google Chrome).
+10 pages. Rebuild with `./build_pdf.sh` (needs pandoc and Google Chrome).
 
 ## Method notes that matter
 
@@ -156,12 +170,19 @@ every downstream number is inflated.
 
 **Lineage markers are excluded from attribution, not from the data.** Several variants
 (gyrA E21Q, S95T, G247S, G668D; katG R463L) are fixed in large parts of the global
-*M. tuberculosis* population and are not resistance determinants. gyrA E21Q is present in
-99.9% of these isolates and carries exactly the background resistance rate. Counting them
-as candidates made 96% of moxifloxacin isolates look multi-mutant and unattributable.
-They are excluded from the candidate count only, and retained in the dataset flagged,
-where they act as labelled negative controls. The list comes from prior literature, not
-from these phenotypes, so it does not leak labels into the attribution step.
+*M. tuberculosis* population and are not resistance determinants. Counting them as
+candidates made 96% of moxifloxacin isolates look multi-mutant and unattributable. The
+list comes from prior literature, not from these phenotypes, so it does not leak labels.
+
+They are **retained as labelled negative controls**, which takes a specific piece of care.
+A marker cannot be credited from a solo isolate, since an isolate carrying both katG S315T
+and R463L cannot attribute anything to R463L. But isolates carrying **zero** non-lineage
+candidates are a clean experiment for exactly these variants. Labelled that way, all five
+sit far below their cohort base rates: gyrA E21Q is 2.7% resistant across 5,451 control
+isolates against a 16.3% base rate, and katG R463L is 11.2% across 2,513 against 49.0%.
+They are flagged `is_phylo_marker`, excluded from model training, and excluded from the
+Figure 1 correlations, where five known-susceptible long-distance variants would otherwise
+inflate every one of them.
 
 **Leakage control.** Cross-validation is grouped by mutation, so no mutation appears in
 both train and test. Mutation frequency is included as a sequence feature precisely so
@@ -172,6 +193,11 @@ is rare by construction, so a frequency feature would be asked to extrapolate ou
 training range exactly where it matters. Frequency stays in the methods comparison, where
 its job is to prove the structural gain is real.
 
+**Isoniazid is modelled through two genes on purpose.** *katG* activates the prodrug and
+*inhA* is what the activated drug binds, so a single drug supplies both an activator and a
+binding target and the mechanistic hypothesis makes opposite predictions for them. This is
+the control that removes the "isoniazid is just different" objection.
+
 **Modelling is at the mutation level, not the isolate level.** Isolate-level modelling is
 degenerate here: katG S315T alone accounts for 91% of solo isoniazid isolates, so an
 isolate-level model mostly measures how often that one variant appears. Classifying a
@@ -181,18 +207,24 @@ mutation is also the actual clinical task.
 
 These are real and are stated up front rather than buried.
 
-1. **Precision is low.** At a 0.5 threshold the model flags 38 mutations to catch 13, so
+1. **Precision is low.** At a 0.5 threshold the model flags 36 mutations to catch 12, so
    most flags are false alarms. The output is therefore framed as **triage for
    phenotypic testing**, not as a replacement for the catalogue.
-2. **Coverage is 48.7%.** Only 757 of the 1,553 uncertain isolate-drug pairs involve a
-   mutation in a gene whose structure is modelled here. The rest sit in *inhA*, *ahpC*,
-   *rpoC* and elsewhere, so roughly half the clinical problem is untouched.
+2. **Coverage is 49.6%.** Only 771 of the 1,553 uncertain isolate-drug pairs involve a
+   mutation in a modelled gene. Adding *inhA* moved this by less than one point, because
+   the dominant *inhA* resistance route is a **promoter** mutation that changes how much
+   protein is made rather than its shape. There is no residue to measure, so no structural
+   method can reach it. Roughly half the clinical problem is untouched, and part of that
+   half is untouchable by this class of method.
 3. **Rifampicin's uncertain set is nearly all susceptible** (3.6% resistant among covered
    pairs), so the prototype cannot be meaningfully evaluated on that drug.
 4. **Support is thin for many mutations.** The reclassification set requires only two solo
    isolates per mutation, so individual measured fractions are noisy.
 5. **One structure per target.** No conformational ensemble, no molecular dynamics, no
    free-energy calculation. These were explicit non-goals given the time available.
+6. **One prodrug activator.** *inhA* strengthened the binding-target side of the
+   comparison, not the activator side, so the mechanistic rule still rests on a single
+   example of the case it predicts will fail. Ethionamide and *ethA* would be the test.
 
 ## Data sources and citation
 
@@ -204,10 +236,11 @@ All data is openly available with no access agreement, verified 2026-12-12.
   *The CRyPTIC Consortium. A data compendium associating the genomes of 12,289
   Mycobacterium tuberculosis isolates with quantitative resistance phenotypes to 13
   antituberculosis drugs. PLoS Biology, 2022.*
-- **RCSB PDB**: 1SJ2 (*M. tuberculosis* catalase-peroxidase KatG, heme bound), 5UH6
+- **RCSB PDB**: 1SJ2 (*M. tuberculosis* catalase-peroxidase KatG, heme bound), 1ZID (InhA
+  with the isonicotinic-acyl-NADH adduct, that is, activated isoniazid, bound), 5UH6
   (*M. tuberculosis* RNA polymerase transcription initiation complex with rifampicin),
   5BS8 (*M. tuberculosis* DNA gyrase cleavage complex with moxifloxacin), 3PL1 (PncA,
-  downloaded for an optional fourth target that was not pursued).
+  downloaded for an optional fifth target that was not pursued).
 - Relative solvent accessibility maxima: *Tien et al., Maximum allowed solvent
   accessibilities of residues in proteins. PLoS ONE, 2013.*
 

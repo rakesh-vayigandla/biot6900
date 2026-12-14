@@ -1,6 +1,6 @@
 @page { size: Letter; margin: 0.5in 0.62in; }
-html { font-size: 9.3pt; background:#fff; }
-body { font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; font-size:9.3pt; line-height:1.25;
+html { font-size: 9.0pt; background:#fff; }
+body { font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; font-size:9.0pt; line-height:1.24;
   color:#111; max-width:none; margin:0; padding:0; hyphens:auto; }
 h1 { font-size:1.5em; margin:0 0 .08em 0; line-height:1.18; }
 h2 { font-size:1.12em; margin:.9em 0 .28em 0; padding-bottom:.09em; border-bottom:1.3px solid #333; page-break-after:avoid; }
@@ -29,7 +29,9 @@ strong { font-weight:650; }
 #refs p, h2#references + p { font-size:.86em; }
 
 /* Capstone: the 3-panel mechanism figure needs room to stay legible in print */
-img[src*="fig1_distance"] { max-height: 2.35in; }
-img[src*="fig2_catalogue"] { max-height: 2.1in; }
-img[src*="fig3_model"] { max-height: 2.1in; }
-img[src*="fig4_uncertain"] { max-height: 2.9in; }
+/* fig1 is now a 4-panel facet, so it is wide and short; the others are trimmed slightly
+   to keep the report inside the 8-10 page limit. */
+img[src*="fig1_distance"] { max-height: 2.45in; }
+img[src*="fig2_catalogue"] { max-height: 1.95in; }
+img[src*="fig3_model"] { max-height: 1.95in; }
+img[src*="fig4_uncertain"] { max-height: 2.55in; }

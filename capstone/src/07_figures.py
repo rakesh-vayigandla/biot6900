@@ -39,10 +39,10 @@ mc = pd.read_csv(os.path.join(RES, "model_comparison.csv"))
 # and moxifloxacin. Three direct-binding targets first, the activator last.
 from scipy import stats as _st
 d = a[(a.n_solo >= 2) & a.dist_to_drug.notna()]
-PANELS = [("rpoB", "rifampicin / rpoB",   "drug binds the protein directly"),
-          ("gyrA", "moxifloxacin / gyrA", "drug binds the protein-DNA complex"),
-          ("inhA", "isoniazid / inhA",    "ACTIVATED drug binds here"),
-          ("katG", "isoniazid / katG",    "enzyme ACTIVATES the prodrug")]
+PANELS = [("rpoB", "rifampicin / rpoB",   "drug BINDS it"),
+          ("gyrA", "moxifloxacin / gyrA", "drug BINDS it (with DNA)"),
+          ("inhA", "isoniazid / inhA",    "activated drug BINDS it"),
+          ("katG", "isoniazid / katG",    "ACTIVATES the prodrug")]
 LABELS = {"rpoB": [("S450L", 6, -14), ("H445D", 6, 6)],
           "gyrA": [("D94G", 7, -4), ("A90V", -4, -16)],
           "inhA": [("I21V", 7, -4), ("S94A", 6, 6)],
@@ -51,7 +51,9 @@ LABELS = {"rpoB": [("S450L", 6, -14), ("H445D", 6, 6)],
 # be on the same scale. It also makes an honest limitation visible, namely that InhA is a
 # small protein (269 aa) with a central ligand, so it has almost no territory beyond 15 A
 # and its "far" box is reported at 10 A instead.
-fig, axes = plt.subplots(1, 4, figsize=(12.6, 3.6), sharey=True, sharex=True)
+# Canvas kept narrow with larger internal text: in the report this figure is scaled to
+# the text column width, so a wide canvas means unreadably small labels in print.
+fig, axes = plt.subplots(1, 4, figsize=(10.6, 3.5), sharey=True, sharex=True)
 for ax_, (gene, title, mech) in zip(axes, PANELS):
     g_   = d[d.GENE == gene]
     ctl_ = g_[g_.is_phylo_marker.astype(bool)]       # lineage markers: shown, never counted
@@ -69,15 +71,15 @@ for ax_, (gene, title, mech) in zip(axes, PANELS):
     txt = (f">{cut} A: {far.frac_resistant.mean():.0%} resistant (n={len(far)})\n"
            f"<5 A:  {near.frac_resistant.mean():.0%} resistant (n={len(near)})"
            if len(far) and len(near) else f">{cut} A: no mutations")
-    ax_.text(0.97, 0.62, txt, transform=ax_.transAxes, ha="right", va="top", fontsize=7.5,
+    ax_.text(0.96, 0.60, txt, transform=ax_.transAxes, ha="right", va="top", fontsize=8.5,
              color="#333", bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#ccc", lw=0.6))
-    ax_.set_title(f"{title}\n{mech}\nSpearman rho = {rho:.2f} (p={pv:.3g})", fontsize=8.5)
-    ax_.set_xlabel("distance to drug / cofactor (A)", fontsize=8.5)
+    ax_.set_title(f"{title}\n{mech}\nrho = {rho:.2f}, p = {pv:.2g}", fontsize=9.5)
+    ax_.set_xlabel("distance to drug / cofactor (A)", fontsize=10)
     for mut, dx, dy in LABELS.get(gene, []):
         r_ = s_[s_.MUTATION == mut]
         if len(r_):
             r_ = r_.iloc[0]
-            ax_.annotate(mut, (r_.dist_to_drug, 100*r_.frac_resistant), fontsize=7.5,
+            ax_.annotate(mut, (r_.dist_to_drug, 100*r_.frac_resistant), fontsize=9.5,
                          xytext=(dx, dy), textcoords="offset points",
                          color=CG[gene], weight="bold")
     # the labelled negative controls, drawn hollow so they are visibly not part of the fit
@@ -92,17 +94,18 @@ _k = d[(d.GENE == "katG") & (d.MUTATION == "R463L")]
 if len(_k):
     _k = _k.iloc[0]
     axes[3].annotate("R463L lineage marker\n(hollow = negative control)",
-                     (_k.dist_to_drug, 100*_k.frac_resistant), fontsize=7, color="#444",
-                     xycoords="data", xytext=(0.40, 0.26), textcoords="axes fraction", ha="left",
+                     (_k.dist_to_drug, 100*_k.frac_resistant), fontsize=8.5, color="#444",
+                     xycoords="data", xytext=(0.34, 0.24), textcoords="axes fraction", ha="left",
                      arrowprops=dict(arrowstyle="-", color="#888", lw=0.8))
-axes[0].set_ylabel("isolates resistant (%)")
+axes[0].set_ylabel("isolates resistant (%)", fontsize=10.5)
+for _a in axes: _a.tick_params(labelsize=9.5)
 fig.suptitle("Distance to the drug predicts resistance wherever the drug BINDS the protein, "
              "including the second isoniazid gene, and fails only for the prodrug activator",
-             fontsize=10, y=1.05)
+             fontsize=11.5, y=1.05)
 fig.text(0.5, -0.06, "each point is one mutation with >=2 solo-attributable isolates; marker area scales with support. "
                      "the two isoniazid panels share a drug and differ only in mechanism. "
                      "InhA is a 269-residue protein with a central ligand, so it has almost no residues beyond 15 A and its far-box is cut at 10 A",
-         ha="center", fontsize=7, color="#666")
+         ha="center", fontsize=8.5, color="#666")
 plt.tight_layout(); plt.savefig(f"{FIG}/fig1_distance_vs_resistance.png", bbox_inches="tight"); plt.close()
 
 # ---------------------------------------------------------------- Figure 2
