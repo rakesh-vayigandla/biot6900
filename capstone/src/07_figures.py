@@ -124,6 +124,11 @@ ax[0].set_ylim(0, max(cu.pct_U)*1.25)
 # and the measured resistance rate within exactly that covered set.
 _ph = pd.read_csv(os.path.join(RES, "isolate_drug_phenotypes.csv.gz"), low_memory=False)
 _so = pd.read_csv(os.path.join(RES, "solo_isolates.csv.gz"), low_memory=False)
+# Lineage-marker control rows must be dropped here. They are isolates carrying NO candidate
+# resistance mutation, added by script 04 purely to give the markers an honest label. They
+# are not "covered by a solo-attributable resistance mutation", and counting them inflates
+# coverage from 49.6% to 69.3% and distorts every per-drug rate in this panel.
+_so = _so[~_so.is_phylo.astype(bool)]
 cov, cov_n = {}, {}
 for _d in ["INH", "RIF", "MXF"]:
     _u = _ph[(_ph.DRUG == _d) & (_ph.PREDICTION == "U")]
