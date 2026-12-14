@@ -256,11 +256,21 @@ range exactly where it matters most. Frequency stays in the methods comparison, 
 job is to prove the structural gain is real, and leaves the prototype, where it would only
 cause harm.
 
-## 5. A correctness check before any new claims
+## 5. Controls, positive and negative
 
 Before asking whether the model can grade mutations the catalogue cannot, it is worth
-checking the measured labels against the catalogue where the catalogue is confident. If
-these disagree badly, nothing downstream is trustworthy.
+checking that it can grade the ones everybody already knows. The project carries controls
+in both directions, and script `08_positive_controls.py` reproduces all of them.
+
+**Negative controls** are the five lineage markers from Section 4.3: variants known not to
+cause resistance, which the pipeline must not flag, and does not.
+
+**Positive control 1, the structural pipeline.** Every canonical resistance position lands
+beside its drug without being told to: *katG* S315 at 2.55 A, *inhA* I21, S94 and I194 at
+2.78, 3.48 and 2.94 A, *rpoB* S450 and H445 at 2.64 and 3.12 A, *gyrA* A90 and D94 at 2.69
+and 5.11 A. Section 6.2 shows this in full.
+
+**Positive control 2, the labels.**
 
 Of 56 mutations with at least 3 solo isolates that the catalogue grades R or S, the
 measured majority phenotype agrees **87.5%** of the time. The disagreements are
@@ -272,6 +282,32 @@ sometimes calls something resistant that is not.
 That asymmetry is exactly the behaviour you want from a clinical catalogue, and it also
 sets the bar for this project. The danger in the uncertain set is the opposite error, and
 it is the one current practice makes by default.
+
+**Positive control 3, the model itself.** The strict test. Each of twelve textbook
+resistance mutations was **removed from training entirely**, the model refitted, and that
+mutation then predicted from structure and chemistry alone, with no frequency feature. The
+list was taken from prior literature, not from how well the model happened to score them.
+
+**Nine of twelve were recovered.** *inhA* I21T and I194T scored 0.94 and 0.92, *rpoB* S450L
+0.90, *gyrA* D94G 0.76, *katG* S315T 0.52. The three failures are all in *rpoB*: D435V at
+0.37, H445Y at 0.32 and H445D at **0.03**, despite all three being over 96% resistant.
+
+That failure is informative, and it exposes a limitation nothing else in this report would
+have caught. **The structural features are properties of a residue, not of a substitution.**
+Distance, solvent accessibility and pocket membership are identical for every amino acid
+change at the same position, so when a position is *mixed*, structure is silent and the
+sequence block must carry the whole decision. *rpoB* position 445 is the extreme case:
+
+| Substitution | Solo isolates | Measured resistant | Distance | Buried |
+|---|---|---|---|---|
+| H445C, H445D, H445G, H445L, H445R, H445Y | 7 to 165 each | 75% to 100% | **3.12 A** | **yes** |
+| H445N, H445S | 25, 4 | **20%, 25%** | **3.12 A** | **yes** |
+
+Eight substitutions, identical structural features, opposite phenotypes. Six of the twelve
+positions carrying more than one observed substitution are mixed in this way, covering 18%
+of the modelled mutations, and *rpoB* holds half of them. That is precisely why the three
+missed controls are all *rpoB*, and it is a sharper statement of where the method's
+resolution ends than "precision is 0.33".
 
 ## 6. Results
 
@@ -570,7 +606,7 @@ Stated in order of how much they constrain the conclusions.
    it. The remainder sit in *ahpC*, *rpoC* and elsewhere. About half the clinical problem
    is untouched, and part of that half is untouchable by this class of method.
 
-2. **Precision is low**, 0.34 at the working threshold, which is why the framing throughout
+2. **Precision is low**, 0.33 at the working threshold, which is why the framing throughout
    is triage. A clinically deployable version would need either better features or a
    higher-confidence operating point with correspondingly lower recall.
 
@@ -595,7 +631,14 @@ Stated in order of how much they constrain the conclusions.
    the rule still rests on a single example of the case it predicts will fail. Section 9
    names the test that would fix this.
 
-7. **The 90-mutation benchmark is small.** Grouped cross-validation on 90 examples gives
+7. **Structure cannot resolve different substitutions at the same position.** Distance,
+   accessibility and pocket membership describe the residue, so every change at *rpoB* 445
+   receives identical structural input while the measured phenotypes differ. Positive
+   control 3 found this; 18% of the modelled mutations sit at such mixed positions. A
+   feature that depends on the substituted amino acid's own geometry, rather than the
+   wild-type residue's, is the obvious fix.
+
+8. **The 90-mutation benchmark is small.** Grouped cross-validation on 90 examples gives
    AUC estimates with wide confidence intervals. The leave-one-drug-out results are the
    more trustworthy half of Section 6.3 precisely because they are harder. Adding *inhA*
    moved the pooled figure from 0.855 to 0.821 and the deliverable from 0.772 to 0.758;

@@ -128,6 +128,7 @@ one. Script 03 works around this by running in a temporary directory.
 | `04_mutation_dataset.py` | Streams the 261 MB mutation table in chunks, applies **solo-mutation attribution**, excludes lineage markers from attribution while retaining them as labelled negative controls, and aggregates to one row per mutation with its measured resistance fraction and the catalogue's consensus call. |
 | `05_model.py` | The structure-versus-sequence benchmark. Three feature blocks, two models, two validation schemes: GroupKFold by mutation, and leave-one-drug-out. |
 | `06_reclassify.py` | **The deliverable.** Trains only on catalogue-known mutations, applies to catalogue-uncertain ones, scores against their held-out measured phenotypes, and writes the ranked table with structural reasons. |
+| `08_positive_controls.py` | **Controls, positive and negative.** Reproduces the structural and label checks under their proper names, and runs the strict test: each of twelve textbook resistance mutations is removed from training entirely, the model refitted, and that mutation predicted from structure and chemistry alone. Writes `results/positive_controls.csv`. |
 | `07_figures.py` | The four report figures. Okabe-Ito palette, validated colourblind-safe. |
 
 ### `results/`
@@ -142,6 +143,7 @@ one. Script 03 works around this by running in a temporary directory.
 | `model_comparison.csv` | Every AUC in the benchmark. |
 | `modelling_table.csv` | The featurised matrix script 05 trained on. |
 | `reclassification_table.csv` | The deliverable. |
+| `positive_controls.csv` | Leave-one-out predictions for the twelve canonical resistance mutations. |
 
 ### `figures/`
 
@@ -184,6 +186,17 @@ They are flagged `is_phylo_marker`, excluded from model training, and excluded f
 Figure 1 correlations, where five known-susceptible long-distance variants would otherwise
 inflate every one of them.
 
+**Controls run in both directions.** Negative controls are the five lineage markers above,
+which must not be flagged and are not. Positive controls are three: the structural pipeline
+places every canonical resistance position within about 5 A of its drug without being told;
+the measured labels agree with the catalogue 87.5% of the time where the catalogue is
+confident, with zero catalogue-S mutations measuring resistant; and in the strict test,
+**9 of 12 textbook resistance mutations are recovered after being removed from training
+entirely**. The three failures are all in *rpoB*, and they expose a real limitation: the
+structural features describe a **residue**, not a **substitution**, so all eight observed
+changes at *rpoB* 445 get identical structural input while their measured phenotypes
+differ. See limitation 7.
+
 **Leakage control.** Cross-validation is grouped by mutation, so no mutation appears in
 both train and test. Mutation frequency is included as a sequence feature precisely so
 that a structural gain cannot be a disguised frequency effect.
@@ -222,7 +235,11 @@ These are real and are stated up front rather than buried.
    isolates per mutation, so individual measured fractions are noisy.
 5. **One structure per target.** No conformational ensemble, no molecular dynamics, no
    free-energy calculation. These were explicit non-goals given the time available.
-6. **One prodrug activator.** *inhA* strengthened the binding-target side of the
+6. **Structure cannot resolve different substitutions at the same position.** Every change
+   at *rpoB* 445 receives identical distance, accessibility and pocket input, yet H445D is
+   97% resistant and H445N is 20%. 18% of modelled mutations sit at such mixed positions.
+   Found by positive control 3.
+7. **One prodrug activator.** *inhA* strengthened the binding-target side of the
    comparison, not the activator side, so the mechanistic rule still rests on a single
    example of the case it predicts will fail. Ethionamide and *ethA* would be the test.
 

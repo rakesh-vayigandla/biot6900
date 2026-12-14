@@ -1,0 +1,13 @@
+DRUG,GENE,MUTATION,n_solo,measured_frac_resistant,predicted,detected,dist_to_drug
+INH,katG,S315T,4091,0.989,0.519,True,2.55
+INH,katG,S315N,44,0.932,0.528,True,2.55
+INH,inhA,I21T,39,1.0,0.942,True,2.78
+INH,inhA,I194T,45,1.0,0.918,True,2.94
+INH,inhA,S94A,21,0.81,0.729,True,3.48
+RIF,rpoB,S450L,407,0.968,0.901,True,2.64
+RIF,rpoB,D435V,415,0.966,0.375,False,3.73
+RIF,rpoB,H445D,165,0.97,0.031,False,3.12
+RIF,rpoB,H445Y,83,0.988,0.32,False,3.12
+MXF,gyrA,D94G,595,0.813,0.762,True,5.11
+MXF,gyrA,D94N,134,0.821,0.521,True,5.11
+MXF,gyrA,A90V,313,0.553,0.619,True,2.69
