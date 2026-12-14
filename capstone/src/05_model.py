@@ -46,6 +46,8 @@ STR = ["dist_to_drug","log_dist","rsa","pocket_rank","pocket_druggability","in_t
 def build():
     a = pd.read_csv(os.path.join(RES, "mutation_level.csv"))
     a = a[a.n_solo >= MIN_SOLO].copy()
+    # lineage markers are labelled negative controls, not training data (see script 04)
+    a = a[~a.is_phylo_marker.astype(bool)].copy()
     a["ref_aa"] = a.MUTATION.str[0]; a["alt_aa"] = a.MUTATION.str[-1]
     a = a[a.ref_aa.isin(KD) & a.alt_aa.isin(KD)].copy()
     glen = a.groupby("GENE")["AMINO_ACID_NUMBER"].transform("max")

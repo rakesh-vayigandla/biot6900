@@ -16,7 +16,12 @@ os.makedirs(FIG, exist_ok=True)
 
 C = {"INH": "#0072B2", "RIF": "#D55E00", "MXF": "#009E73"}
 M = {"INH": "o", "RIF": "s", "MXF": "^"}
-NAME = {"INH": "isoniazid / katG", "RIF": "rifampicin / rpoB", "MXF": "moxifloxacin / gyrA"}
+NAME = {"INH": "isoniazid", "RIF": "rifampicin / rpoB", "MXF": "moxifloxacin / gyrA"}
+# Per-GENE palette for figure 1, which faceted by drug would hide the whole point: the two
+# isoniazid genes behave in opposite ways. All four are Okabe-Ito steps and every panel is
+# additionally distinguished by marker shape, so identity never rests on colour alone.
+CG = {"rpoB": "#D55E00", "gyrA": "#009E73", "inhA": "#0072B2", "katG": "#CC79A7"}
+MG = {"rpoB": "s",       "gyrA": "^",       "inhA": "D",       "katG": "o"}
 mpl.rcParams.update({"font.size": 9, "axes.spines.top": False, "axes.spines.right": False,
                      "axes.grid": True, "grid.alpha": 0.25, "grid.linewidth": 0.5,
                      "axes.axisbelow": True, "figure.dpi": 200})
@@ -26,45 +31,77 @@ cu = pd.read_csv(os.path.join(RES, "catalogue_uncertainty.csv"))
 mc = pd.read_csv(os.path.join(RES, "model_comparison.csv"))
 
 # ---------------------------------------------------------------- Figure 1
-# Faceted by target, because the relationship between distance and resistance is NOT the
-# same across targets: it tracks the drug's mechanism of action. rpoB and gyrA are bound
-# directly by their drugs; katG is the enzyme that activates the isoniazid prodrug, so
-# loss of function anywhere causes resistance and distance carries little information.
+# Faceted by GENE, not by drug, because the relationship between distance and resistance
+# tracks the drug's relationship to the PROTEIN, not the drug itself. Isoniazid supplies
+# both cases and is therefore the control: katG ACTIVATES the prodrug, so loss of function
+# anywhere confers resistance and distance should carry little information; inhA is what
+# the activated drug then BINDS, so distance should behave there as it does for rifampicin
+# and moxifloxacin. Three direct-binding targets first, the activator last.
 from scipy import stats as _st
 d = a[(a.n_solo >= 2) & a.dist_to_drug.notna()]
-MECH = {"RIF": "drug binds the protein directly",
-        "MXF": "drug binds the protein-DNA complex",
-        "INH": "enzyme ACTIVATES the prodrug"}
-fig, axes = plt.subplots(1, 3, figsize=(9.6, 3.6), sharey=True)
-for ax_, drug in zip(axes, ["RIF", "MXF", "INH"]):
-    s_ = d[d.DRUG == drug]
+PANELS = [("rpoB", "rifampicin / rpoB",   "drug binds the protein directly"),
+          ("gyrA", "moxifloxacin / gyrA", "drug binds the protein-DNA complex"),
+          ("inhA", "isoniazid / inhA",    "ACTIVATED drug binds here"),
+          ("katG", "isoniazid / katG",    "enzyme ACTIVATES the prodrug")]
+LABELS = {"rpoB": [("S450L", 6, -14), ("H445D", 6, 6)],
+          "gyrA": [("D94G", 7, -4), ("A90V", -4, -16)],
+          "inhA": [("I21V", 7, -4), ("S94A", 6, 6)],
+          "katG": [("S315T", 9, -11)]}
+# x shared on purpose: the comparison between panels is the argument, so the panels must
+# be on the same scale. It also makes an honest limitation visible, namely that InhA is a
+# small protein (269 aa) with a central ligand, so it has almost no territory beyond 15 A
+# and its "far" box is reported at 10 A instead.
+fig, axes = plt.subplots(1, 4, figsize=(12.6, 3.6), sharey=True, sharex=True)
+for ax_, (gene, title, mech) in zip(axes, PANELS):
+    g_   = d[d.GENE == gene]
+    ctl_ = g_[g_.is_phylo_marker.astype(bool)]       # lineage markers: shown, never counted
+    s_   = g_[~g_.is_phylo_marker.astype(bool)]
+    # rho excludes the lineage markers. They are known-susceptible variants that mostly sit
+    # far from the drug, so counting them would inflate every correlation in this figure
+    # with five hand-picked points.
     rho, pv = _st.spearmanr(s_.dist_to_drug, s_.frac_resistant)
     ax_.scatter(s_.dist_to_drug, 100*s_.frac_resistant, s=16 + 6*np.log1p(s_.n_solo),
-                c=C[drug], marker=M[drug], alpha=0.8, edgecolor="white", linewidth=0.4)
-    ax_.axvline(15, ls=":", lw=1, color="#999")
-    far = s_[s_.dist_to_drug > 15]
-    ax_.text(0.97, 0.80, f">15 A:\n{far.frac_resistant.mean():.0%} resistant\n(n={len(far)})",
-             transform=ax_.transAxes, ha="right", va="top", fontsize=8, color="#333",
-             bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#ccc", lw=0.6))
-    ax_.set_title(f"{NAME[drug]}\n{MECH[drug]}\nSpearman rho = {rho:.2f} (p={pv:.3g})",
-                  fontsize=8.5)
+                c=CG[gene], marker=MG[gene], alpha=0.8, edgecolor="white", linewidth=0.4)
+    cut = 10 if gene == "inhA" else 15      # InhA's residues do not reach 15 A from its ligand
+    ax_.axvline(cut, ls=":", lw=1, color="#999")
+    far = s_[s_.dist_to_drug > cut]
+    near = s_[s_.dist_to_drug < 5]
+    txt = (f">{cut} A: {far.frac_resistant.mean():.0%} resistant (n={len(far)})\n"
+           f"<5 A:  {near.frac_resistant.mean():.0%} resistant (n={len(near)})"
+           if len(far) and len(near) else f">{cut} A: no mutations")
+    ax_.text(0.97, 0.62, txt, transform=ax_.transAxes, ha="right", va="top", fontsize=7.5,
+             color="#333", bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#ccc", lw=0.6))
+    ax_.set_title(f"{title}\n{mech}\nSpearman rho = {rho:.2f} (p={pv:.3g})", fontsize=8.5)
     ax_.set_xlabel("distance to drug / cofactor (A)", fontsize=8.5)
-    for mut, dx, dy in {"RIF": [("S450L", 6, -14), ("H445D", 6, 6)],
-                        "MXF": [("D94G", 7, -4), ("A90V", -4, -16)],
-                        "INH": [("S315T", 9, -11)]}[drug]:
+    for mut, dx, dy in LABELS.get(gene, []):
         r_ = s_[s_.MUTATION == mut]
         if len(r_):
             r_ = r_.iloc[0]
             ax_.annotate(mut, (r_.dist_to_drug, 100*r_.frac_resistant), fontsize=7.5,
-                         xytext=(dx, dy), textcoords="offset points", color=C[drug], weight="bold")
-axes[2].scatter([52.28], [55.9], s=70, facecolor="none", edgecolor="#444", linewidth=1.3, zorder=5)
-axes[2].annotate("R463L\nlineage marker", (52.28, 55.9), fontsize=7, color="#444",
-                 xytext=(-30, -42), textcoords="offset points", ha="right",
-                 arrowprops=dict(arrowstyle="-", color="#888", lw=0.8))
+                         xytext=(dx, dy), textcoords="offset points",
+                         color=CG[gene], weight="bold")
+    # the labelled negative controls, drawn hollow so they are visibly not part of the fit
+    if len(ctl_):
+        ax_.scatter(ctl_.dist_to_drug, 100*ctl_.frac_resistant, s=58, facecolor="none",
+                    edgecolor="#444", linewidth=1.2, zorder=5)
+
+# Name one control so the reader knows what the hollow markers are. katG R463L is the
+# clearest: a lineage marker 52 A from the heme, 2,513 isolates, 11% resistant against a
+# 49% cohort base rate.
+_k = d[(d.GENE == "katG") & (d.MUTATION == "R463L")]
+if len(_k):
+    _k = _k.iloc[0]
+    axes[3].annotate("R463L lineage marker\n(hollow = negative control)",
+                     (_k.dist_to_drug, 100*_k.frac_resistant), fontsize=7, color="#444",
+                     xycoords="data", xytext=(0.40, 0.26), textcoords="axes fraction", ha="left",
+                     arrowprops=dict(arrowstyle="-", color="#888", lw=0.8))
 axes[0].set_ylabel("isolates resistant (%)")
-fig.suptitle("Distance to the drug predicts resistance for direct-binding targets, not for a prodrug activator",
-             fontsize=10, y=1.04)
-fig.text(0.5, -0.06, "each point is one mutation with >=2 solo-attributable isolates; marker area scales with support",
+fig.suptitle("Distance to the drug predicts resistance wherever the drug BINDS the protein, "
+             "including the second isoniazid gene, and fails only for the prodrug activator",
+             fontsize=10, y=1.05)
+fig.text(0.5, -0.06, "each point is one mutation with >=2 solo-attributable isolates; marker area scales with support. "
+                     "the two isoniazid panels share a drug and differ only in mechanism. "
+                     "InhA is a 269-residue protein with a central ligand, so it has almost no residues beyond 15 A and its far-box is cut at 10 A",
          ha="center", fontsize=7, color="#666")
 plt.tight_layout(); plt.savefig(f"{FIG}/fig1_distance_vs_resistance.png", bbox_inches="tight"); plt.close()
 

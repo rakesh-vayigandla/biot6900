@@ -14,11 +14,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RAW  = os.path.join(HERE, "..", "data", "raw")
 RES  = os.path.join(HERE, "..", "results")
 
-# drug -> (gene whose structure we model, genes that confound attribution for that drug)
+# drug -> (genes whose structures we model, genes that confound attribution for that drug)
+#
+# Isoniazid has TWO modelled genes, and that is the point. katG ACTIVATES the prodrug, so
+# breaking it anywhere confers resistance and distance should carry little information.
+# inhA is what the activated drug then BINDS, so distance should behave there the way it
+# does for rifampicin and moxifloxacin. One drug, two genes, opposite predictions from the
+# same mechanistic hypothesis. If inhA behaves like katG the hypothesis is wrong.
 DRUG_GENES = {
-    "INH": ("katG", ["katG", "fabG1", "inhA", "ahpC"]),
-    "RIF": ("rpoB", ["rpoB", "rpoA", "rpoC"]),
-    "MXF": ("gyrA", ["gyrA", "gyrB"]),
+    "INH": (["katG", "inhA"], ["katG", "fabG1", "inhA", "ahpC"]),
+    "RIF": (["rpoB"],         ["rpoB", "rpoA", "rpoC"]),
+    "MXF": (["gyrA"],         ["gyrA", "gyrB"]),
 }
 ALL_GENES = sorted({g for _, gs in DRUG_GENES.values() for g in gs})
 
@@ -72,7 +78,7 @@ def main():
     print(f"candidate nonsynonymous coding mutations: {len(cand):,}")
 
     rows = []
-    for drug, (target, relevant) in DRUG_GENES.items():
+    for drug, (targets, relevant) in DRUG_GENES.items():
         ph = pheno[pheno.DRUG == drug][["UNIQUEID", "phenotype", "mic", "PREDICTION"]]
         c  = cand[cand.GENE.isin(relevant)]
         c  = c[c.UNIQUEID.isin(ph.UNIQUEID)]
@@ -86,18 +92,38 @@ def main():
         ph["n_candidates"] = ph["n_candidates"].fillna(0).astype(int)
 
         solo_ids = set(ph.loc[ph.n_candidates == 1, "UNIQUEID"])
-        c_solo = c[c.UNIQUEID.isin(solo_ids) & (c.GENE == target) & (~c.is_phylo)]
+        c_solo = c[c.UNIQUEID.isin(solo_ids) & c.GENE.isin(targets) & (~c.is_phylo)]
         d = c_solo.merge(ph[["UNIQUEID", "phenotype", "mic", "PREDICTION"]], on="UNIQUEID")
         d["DRUG"] = drug
         rows.append(d)
 
+        # Lineage markers as labelled NEGATIVE CONTROLS.
+        # They are kept out of the candidate burden and out of the solo set above, and both
+        # exclusions are necessary: an isolate carrying S315T and R463L together cannot
+        # credit R463L with anything. But isolates carrying ZERO non-lineage candidates are
+        # a clean experiment for exactly these variants, because the marker is then the only
+        # thing present. Those isolates give each marker an honest label. A working model
+        # must not call them resistant, and katG R463L sits 52 A from the heme, so distance
+        # says it should not. They are flagged is_phylo_marker and excluded from training in
+        # scripts 05 and 06; they exist to be checked, not to be learned from.
+        zero_ids = set(ph.loc[ph.n_candidates == 0, "UNIQUEID"])
+        c_ctrl = c[c.UNIQUEID.isin(zero_ids) & c.GENE.isin(targets) & c.is_phylo]
+        if len(c_ctrl):
+            dc = c_ctrl.merge(ph[["UNIQUEID", "phenotype", "mic", "PREDICTION"]], on="UNIQUEID")
+            dc["DRUG"] = drug
+            rows.append(dc)
+
         n_tot = len(ph)
-        print(f"\n{drug} ({target}): {n_tot:,} isolates with phenotype")
+        print(f"\n{drug} ({'+'.join(targets)}): {n_tot:,} isolates with phenotype")
         print(f"   candidate burden: "
               f"{(ph.n_candidates==0).sum():,} none, {(ph.n_candidates==1).sum():,} solo, "
               f"{(ph.n_candidates>1).sum():,} multiple ({100*(ph.n_candidates>1).mean():.1f}% discarded "
               f"as unattributable)")
-        print(f"   solo isolates carrying a {target} mutation: {len(d):,}")
+        print(f"   solo isolates carrying a {'/'.join(targets)} mutation: {len(d):,}")
+        if len(c_ctrl):
+            print(f"   lineage-marker control isolates (zero candidates): {len(c_ctrl):,}")
+        if len(targets) > 1:
+            print("   " + "  ".join(f"{g}={int((d.GENE == g).sum()):,}" for g in targets))
 
     iso = pd.concat(rows, ignore_index=True)
 

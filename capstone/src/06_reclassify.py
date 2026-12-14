@@ -70,6 +70,8 @@ def reason(r):
 def main():
     a = featurise(pd.read_csv(os.path.join(RES, "mutation_level.csv")))
     a = a[a.n_solo >= MIN_SOLO]
+    # lineage markers are labelled negative controls, not training data (see script 04)
+    a = a[~a.is_phylo_marker.astype(bool)]
     train = a[a.cat_label.isin(["R","S"])].copy()
     apply_ = a[a.cat_label == "U"].copy()
     print(f"TRAIN  catalogue-known : {len(train):3d} mutations ({train.y.mean():.0%} resistant)")

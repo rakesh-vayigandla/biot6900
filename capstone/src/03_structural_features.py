@@ -21,10 +21,18 @@ RES  = os.path.join(HERE, "..", "results")
 os.makedirs(RES, exist_ok=True)
 
 # gene -> (pdb id, chain, offset added to CRyPTIC number to reach PDB number, ligand)
+# inhA is the decisive control. It is the SECOND isoniazid gene, and unlike katG it is a
+# direct binding target: katG activates the prodrug, and the activated INH-NAD adduct then
+# binds and inhibits InhA. 1ZID has that exact adduct bound (ligand ZID). So within one
+# drug we have one activator and one binding target, and the mechanism hypothesis makes
+# opposite predictions for them. Offset 0 confirmed against the known resistance positions
+# I21, S94, I95 and I194. Note the offset must be derived against the numbering Biopython
+# reports (mmCIF auth_seq_id), not label_seq_id, which differs by one in this entry.
 TARGETS = {
-    "katG": ("1SJ2", "A", 0,  "HEM", "heme; isoniazid is a prodrug activated here"),
-    "rpoB": ("5UH6", "C", 6,  "RFP", "rifampicin, bound"),
-    "gyrA": ("5BS8", "A", 0,  "MFX", "moxifloxacin, bound"),
+    "katG": ("1SJ2", "A",  0,  "HEM", "heme; isoniazid is a prodrug ACTIVATED here"),
+    "inhA": ("1ZID", "A",  0,  "ZID", "isonicotinic-acyl-NADH adduct: activated isoniazid, BOUND"),
+    "rpoB": ("5UH6", "C",  6,  "RFP", "rifampicin, bound"),
+    "gyrA": ("5BS8", "A",  0,  "MFX", "moxifloxacin, bound"),
 }
 M3 = {'ALA':'A','ARG':'R','ASN':'N','ASP':'D','CYS':'C','GLN':'Q','GLU':'E','GLY':'G',
       'HIS':'H','ILE':'I','LEU':'L','LYS':'K','MET':'M','PHE':'F','PRO':'P','SER':'S',
@@ -148,6 +156,7 @@ def main():
     # sanity: the canonical resistance residues should sit close to the drug
     print("\nsanity check, canonical resistance residues:")
     for g, num, lab in [("katG",315,"S315T"), ("katG",463,"R463L (lineage marker)"),
+                        ("inhA",21,"I21V"), ("inhA",94,"S94A"), ("inhA",194,"I194T"),
                         ("rpoB",450,"S450L"), ("rpoB",445,"H445D"),
                         ("gyrA",90,"A90V"), ("gyrA",94,"D94G")]:
         m = df[(df.GENE==g) & (df.AMINO_ACID_NUMBER==num)]
