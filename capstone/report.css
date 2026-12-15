@@ -1,6 +1,6 @@
 @page { size: Letter; margin: 0.5in 0.62in; }
-html { font-size: 9.0pt; background:#fff; }
-body { font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; font-size:9.0pt; line-height:1.24;
+html { font-size: 8.8pt; background:#fff; }
+body { font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; font-size:8.8pt; line-height:1.22;
   color:#111; max-width:none; margin:0; padding:0; hyphens:auto; }
 h1 { font-size:1.5em; margin:0 0 .08em 0; line-height:1.18; }
 h2 { font-size:1.12em; margin:.9em 0 .28em 0; padding-bottom:.09em; border-bottom:1.3px solid #333; page-break-after:avoid; }
@@ -31,7 +31,12 @@ strong { font-weight:650; }
 /* Capstone: the 3-panel mechanism figure needs room to stay legible in print */
 /* fig1 is now a 4-panel facet, so it is wide and short; the others are trimmed slightly
    to keep the report inside the 8-10 page limit. */
-img[src*="fig1_distance"] { max-height: 2.45in; }
-img[src*="fig2_catalogue"] { max-height: 1.95in; }
-img[src*="fig3_model"] { max-height: 1.95in; }
-img[src*="fig4_uncertain"] { max-height: 2.55in; }
+img[src*="fig1_distance"] { max-height: 2.28in; }
+img[src*="fig2_catalogue"] { max-height: 1.80in; }
+img[src*="fig3_model"] { max-height: 1.78in; }
+img[src*="fig4_uncertain"] { max-height: 2.30in; }
+
+/* The appendix table is the only one allowed to split across a page. Keeping it whole
+   forces it onto a page of its own and costs a full page for nine rows. */
+table:last-of-type { page-break-inside: auto; }
+table:last-of-type tr { page-break-inside: avoid; }

@@ -38,6 +38,30 @@ BL = substitution_matrices.load("BLOSUM62")
 SEQ = ["position_frac","blosum62","d_hydropathy","d_volume","d_charge",
        "abs_d_hydropathy","abs_d_volume"]
 STR = ["dist_to_drug","log_dist","rsa","pocket_rank","pocket_druggability","in_top3_pocket"]
+PLM = ["esm_llr","esm_entropy"]          # ESM-2, script 03b
+
+# The DEPLOYED model is sequence + structure. The ESM-2 block is fitted and reported
+# beside it, but it is not deployed, and the reason is a control failure rather than a
+# held-out score: adding ESM-2 raises AUC on this set from 0.758 to 0.777 while dropping
+# positive control 3 (script 08) from 9 of 12 canonical mutations to 7 of 12, losing
+# katG S315T, the most common resistance mutation in tuberculosis. A language model scores
+# how much a substitution perturbs the protein, but a resistance mutation is one that
+# preserves function while excluding the drug, and S315T is tolerated precisely because
+# it is a good resistance mechanism. Average ranking improved; recognition of the
+# canonical mechanisms got worse. The control exists to catch exactly that, so it is
+# honoured. See the report, section 7.
+DEPLOY   = "sequence + structure"
+WITH_PLM = "sequence + structure + PLM"
+
+def add_plm(a):
+    p = os.path.join(RES, "plm_features.csv")
+    if os.path.exists(p):
+        f = pd.read_csv(p)[["GENE", "MUTATION"] + PLM]
+        return a.merge(f, on=["GENE", "MUTATION"], how="left")
+    print("  note: results/plm_features.csv not found, PLM features will be empty")
+    for c in PLM:
+        a[c] = np.nan
+    return a
 
 def featurise(a):
     a = a.copy()
@@ -65,10 +89,12 @@ def reason(r):
         bits.append(f"pocket #{int(r.pocket_rank)}")
     if pd.notna(r.blosum62) and r.blosum62 < 0:
         bits.append("non-conservative substitution")
+    if pd.notna(getattr(r, "esm_llr", np.nan)) and r.esm_llr < -1:
+        bits.append(f"ESM-2 disfavours this substitution (LLR {r.esm_llr:.1f})")
     return "; ".join(bits) if bits else "no structural data"
 
 def main():
-    a = featurise(pd.read_csv(os.path.join(RES, "mutation_level.csv")))
+    a = featurise(add_plm(pd.read_csv(os.path.join(RES, "mutation_level.csv"))))
     a = a[a.n_solo >= MIN_SOLO]
     # lineage markers are labelled negative controls, not training data (see script 04)
     a = a[~a.is_phylo_marker.astype(bool)]
@@ -79,7 +105,8 @@ def main():
           f"{apply_.y.sum()} true positives held out)\n")
 
     results = {}
-    for bname, feats in {"sequence only": SEQ, "sequence + structure": SEQ + STR}.items():
+    for bname, feats in {"sequence only": SEQ, "sequence + structure": SEQ + STR,
+                         WITH_PLM: SEQ + STR + PLM}.items():
         mdl = make_pipeline(SimpleImputer(strategy="median"), StandardScaler(),
                             LogisticRegression(max_iter=5000, class_weight="balanced"))
         mdl.fit(train[feats].to_numpy(float), train.y.to_numpy())
@@ -89,7 +116,7 @@ def main():
         print(f"{bname:22} on the uncertain set:  AUC {auc:.3f}   AP {ap:.3f}")
 
     # clinical framing at a working threshold
-    auc, ap, p, mdl, feats = results["sequence + structure"]
+    auc, ap, p, mdl, feats = results[DEPLOY]
     apply_["p_resistant"] = p
     print(f"\nBaseline, current practice (call every uncertain mutation susceptible):")
     print(f"   misses all {int(apply_.y.sum())} resistance-causing mutations.\n")
@@ -101,11 +128,13 @@ def main():
         print(f"{thr:>10.2f} {tp+fp:>8d} {tp:>7d} {fn:>7d} {fp:>13d} {prec:>10.2f}")
 
     apply_["p_sequence_only"] = results["sequence only"][2]
+    apply_["p_with_plm"]      = results[WITH_PLM][2]
     apply_["structural_reason"] = [reason(r) for _, r in apply_.iterrows()]
     apply_["measured_frac_resistant"] = apply_.frac_resistant
     out = apply_.sort_values("p_resistant", ascending=False)[
-        ["DRUG","GENE","MUTATION","n_solo","p_resistant","p_sequence_only",
-         "measured_frac_resistant","dist_to_drug","rsa","pocket_rank","structural_reason"]]
+        ["DRUG","GENE","MUTATION","n_solo","p_resistant","p_with_plm","p_sequence_only",
+         "measured_frac_resistant","dist_to_drug","rsa","pocket_rank","esm_llr",
+         "structural_reason"]]
     out.to_csv(os.path.join(RES, "reclassification_table.csv"), index=False)
     print(f"\nwrote results/reclassification_table.csv ({len(out)} uncertain mutations ranked)")
     print("\ntop 10 predicted resistance-causing among catalogue-uncertain mutations:")

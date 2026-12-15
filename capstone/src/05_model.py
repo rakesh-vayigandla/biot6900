@@ -42,9 +42,27 @@ BL  = substitution_matrices.load("BLOSUM62")
 SEQ = ["position_frac","blosum62","d_hydropathy","d_volume","d_charge",
        "abs_d_hydropathy","abs_d_volume","log_n_solo"]
 STR = ["dist_to_drug","log_dist","rsa","pocket_rank","pocket_druggability","in_top3_pocket"]
+# ESM-2 (script 03b). esm_llr scores THIS substitution, esm_entropy scores how constrained
+# the position is. The structural block cannot express either: it describes the residue,
+# so it is identical for every amino acid you might substitute in.
+PLM = ["esm_llr","esm_entropy"]
+
+def add_plm(a):
+    """Join the precomputed ESM-2 scores (script 03b). Absent file means the PLM blocks
+    are all-NaN, the imputer fills them with the median and those blocks simply carry no
+    information: the rest of the pipeline still runs on a clean environment."""
+    p = os.path.join(RES, "plm_features.csv")
+    if os.path.exists(p):
+        f = pd.read_csv(p)[["GENE", "MUTATION"] + PLM]
+        return a.merge(f, on=["GENE", "MUTATION"], how="left")
+    print("  note: results/plm_features.csv not found, PLM features will be empty")
+    for c in PLM:
+        a[c] = np.nan
+    return a
 
 def build():
     a = pd.read_csv(os.path.join(RES, "mutation_level.csv"))
+    a = add_plm(a)
     a = a[a.n_solo >= MIN_SOLO].copy()
     # lineage markers are labelled negative controls, not training data (see script 04)
     a = a[~a.is_phylo_marker.astype(bool)].copy()
@@ -78,7 +96,9 @@ def main():
           f"({a.y.mean():.0%} resistance-associated)")
     print(a.groupby("DRUG").agg(mutations=("MUTATION","size"), resistant=("y","sum"),
                                 median_support=("n_solo","median")).to_string())
-    blocks = {"sequence only": SEQ, "structure only": STR, "sequence + structure": SEQ + STR}
+    blocks = {"sequence only": SEQ, "structure only": STR, "language model only": PLM,
+              "sequence + structure": SEQ + STR,
+              "sequence + structure + PLM": SEQ + STR + PLM}
     rows = []
 
     print("\n" + "="*68)

@@ -148,24 +148,40 @@ ax[1].text(0.5, -0.30, "left: uncertainty burden. right: among covered uncertain
 plt.tight_layout(); plt.savefig(f"{FIG}/fig2_catalogue_uncertainty.png", bbox_inches="tight"); plt.close()
 
 # ---------------------------------------------------------------- Figure 3
+# Colour carries one distinction only: a single feature block (neutral) against a
+# combination (accent). Identity is on the x-axis and every bar prints its value, so
+# nothing here depends on colour alone. Palette checked for CVD separation and contrast.
+GREY, ORANGE, BLUE = "#7D7D7D", "#D55E00", "#0072B2"
 g = mc[mc.validation == "grouped_cv"]
 h = mc[mc.validation.str.startswith("holdout")]
-fig, ax = plt.subplots(1, 2, figsize=(7.8, 3.5))
-blocks = ["sequence only", "structure only", "sequence + structure"]
-bc = ["#999999", "#8C8C8C", "#D55E00"]
-vals = [g[g.block == b].rf_auc.iloc[0] for b in blocks]
-ax[0].bar(np.arange(3), vals, color=bc, edgecolor="white", linewidth=0.8)
-for i, v in enumerate(vals): ax[0].text(i, v+0.012, f"{v:.3f}", ha="center", fontsize=8.5)
+fig, ax = plt.subplots(1, 2, figsize=(9.4, 3.6))
+
+POOLED = [("sequence only",              "sequence",            GREY),
+          ("structure only",             "structure",           GREY),
+          ("language model only",        "ESM-2",               GREY),
+          ("sequence + structure",       "seq + struct\n(deployed)", ORANGE),
+          ("sequence + structure + PLM", "  + ESM-2\n(not deployed)", BLUE)]
+vals = [g[g.block == b].rf_auc.iloc[0] for b, _, _ in POOLED]
+ax[0].bar(np.arange(len(POOLED)), vals, color=[c for _, _, c in POOLED],
+          edgecolor="white", linewidth=0.8)
+for i, v in enumerate(vals):
+    ax[0].text(i, v + 0.012, f"{v:.3f}", ha="center", fontsize=8)
 ax[0].axhline(0.5, ls="--", lw=1, color="#888")
-ax[0].set_xticks(np.arange(3)); ax[0].set_xticklabels(["sequence", "structure", "both"], fontsize=8)
+ax[0].set_xticks(np.arange(len(POOLED)))
+ax[0].set_xticklabels([l for _, l, _ in POOLED], fontsize=7)
 ax[0].set_ylabel("AUC"); ax[0].set_ylim(0.4, 1.0)
 ax[0].set_title("Pooled, grouped by mutation", fontsize=9.5)
 
+# The leave-one-drug-out panel keeps only the three blocks that matter for the argument;
+# five grouped series per drug would be unreadable at print size.
+LODO = [("sequence only", "sequence", GREY),
+        ("sequence + structure", "+ structure (deployed)", ORANGE),
+        ("sequence + structure + PLM", "+ ESM-2", BLUE)]
 w = 0.26
-for i, b_ in enumerate(blocks):
+for i, (b_, lbl, c_) in enumerate(LODO):
     v = [h[(h.validation == f"holdout_{d}") & (h.block == b_)].rf_auc.iloc[0] for d in drugs]
-    ax[1].bar(np.arange(3)+(i-1)*w, v, w, label=b_.replace("sequence + structure","both"),
-              color=bc[i], edgecolor="white", linewidth=0.8)
+    ax[1].bar(np.arange(3) + (i - 1) * w, v, w, label=lbl,
+              color=c_, edgecolor="white", linewidth=0.8)
 ax[1].axhline(0.5, ls="--", lw=1, color="#888")
 ax[1].set_xticks(np.arange(3)); ax[1].set_xticklabels([f"held out:\n{d}" for d in drugs], fontsize=8)
 ax[1].set_ylim(0.4, 1.0); ax[1].set_ylabel("AUC")
@@ -177,25 +193,29 @@ plt.tight_layout(); plt.savefig(f"{FIG}/fig3_model_comparison.png", bbox_inches=
 rt = pd.read_csv(os.path.join(RES, "reclassification_table.csv"))
 y  = (rt.measured_frac_resistant > 0.5).astype(int)
 fig, ax = plt.subplots(figsize=(4.8, 4.5))
-# Both curves, because the whole claim of the project is the gap between them.
-for col, lw_, ls_, cl_, lbl in [("p_sequence_only", 1.8, (0, (5, 2)), "#0072B2", "sequence only"),
-                                ("p_resistant",     2.4, "solid",     "#D55E00", "sequence + structure")]:
+# All three curves, because the claim of the project is the gap between them.
+# Orange is the deployed model throughout the deck and report; blue is the ESM-2
+# extension, drawn but explicitly not deployed (see report section 7).
+CURVES = [("p_sequence_only", 1.6, (0, (1, 1.6)), "#7D7D7D", "sequence only"),
+          ("p_resistant",     2.5, "solid",      "#D55E00", "+ structure (deployed)"),
+          ("p_with_plm",      1.9, (0, (5, 2)),  "#0072B2", "+ ESM-2 (not deployed)")]
+for col, lw_, ls_, cl_, lbl in CURVES:
+    if col not in rt.columns:
+        continue
     fpr, tpr, _ = roc_curve(y, rt[col])
     ax.plot(fpr, tpr, color=cl_, lw=lw_, ls=ls_,
             label=f"{lbl} (AUC {roc_auc_score(y, rt[col]):.3f})")
-ax.plot([0, 1], [0, 1], ls=":", lw=1, color="#888", label="chance")
+ax.plot([0, 1], [0, 1], ls="-", lw=0.9, color="#CCCCCC", label="chance")
 ax.scatter([0], [0], s=55, color="#333", zorder=5)
 ax.annotate(f"current practice:\ntreat uncertain as susceptible\n(catches 0 of {int(y.sum())})",
-            (0, 0), xycoords="data", xytext=(0.46, 0.33), textcoords="axes fraction",
+            (0, 0), xycoords="data", xytext=(0.37, 0.40), textcoords="axes fraction",
             fontsize=7.5, color="#333", ha="left", va="center",
             arrowprops=dict(arrowstyle="->", color="#888", lw=0.8))
 ax.set_xlabel("false positive rate"); ax.set_ylabel("true positive rate")
 ax.set_title(f"Held-out catalogue-uncertain mutations\n(n={len(rt)}, {int(y.sum())} resistance-causing)",
              fontsize=9.5)
-ax.legend(frameon=False, fontsize=8, loc="lower right")
+ax.legend(frameon=False, fontsize=7.5, loc="lower right")
 ax.set_xlim(-0.02, 1.02); ax.set_ylim(-0.02, 1.02)
 plt.tight_layout(); plt.savefig(f"{FIG}/fig4_uncertain_roc.png", bbox_inches="tight"); plt.close()
 
-print("figures written:")
-for f in sorted(os.listdir(FIG)):
-    print(f"  {f}  ({os.path.getsize(os.path.join(FIG,f))/1024:.0f} KB)")
+print("wrote figures/fig1..fig4")

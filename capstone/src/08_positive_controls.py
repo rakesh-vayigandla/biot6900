@@ -50,6 +50,16 @@ BL = substitution_matrices.load("BLOSUM62")
 SEQ = ["position_frac","blosum62","d_hydropathy","d_volume","d_charge",
        "abs_d_hydropathy","abs_d_volume"]
 STR = ["dist_to_drug","log_dist","rsa","pocket_rank","pocket_druggability","in_top3_pocket"]
+PLM = ["esm_llr","esm_entropy"]          # ESM-2, script 03b
+
+def add_plm(a):
+    p = os.path.join(RES, "plm_features.csv")
+    if os.path.exists(p):
+        f = pd.read_csv(p)[["GENE", "MUTATION"] + PLM]
+        return a.merge(f, on=["GENE", "MUTATION"], how="left")
+    for c in PLM:
+        a[c] = np.nan
+    return a
 
 def featurise(a):
     a = a.copy()
@@ -72,14 +82,14 @@ def model():
                          LogisticRegression(max_iter=5000, class_weight="balanced"))
 
 def main():
-    raw = pd.read_csv(os.path.join(RES, "mutation_level.csv"))
+    raw = add_plm(pd.read_csv(os.path.join(RES, "mutation_level.csv")))
     a = featurise(raw[~raw.is_phylo_marker.astype(bool)])
     a = a[a.n_solo >= MIN_SOLO]
     known = a[a.cat_label.isin(["R","S"])].copy()
-    feats = SEQ + STR
+    feats = SEQ + STR            # the DEPLOYED feature set (script 06)
 
     print("="*78)
-    print("POSITIVE CONTROL 1 — the structural pipeline finds the known sites")
+    print("POSITIVE CONTROL 1: the structural pipeline finds the known sites")
     print("="*78)
     sf = pd.read_csv(os.path.join(RES, "structural_features.csv"))
     for g, num in [("katG",315),("inhA",21),("inhA",94),("inhA",194),
@@ -89,7 +99,7 @@ def main():
     print("   PASS: every canonical position is within ~5 A, without being told.\n")
 
     print("="*78)
-    print("POSITIVE CONTROL 2 — the measured labels agree with the catalogue")
+    print("POSITIVE CONTROL 2: the measured labels agree with the catalogue")
     print("="*78)
     k = a[(a.n_solo>=3) & a.cat_label.isin(["R","S"])]
     agree = ((k.cat_label=="R")==(k.y==1)).mean()
@@ -99,29 +109,47 @@ def main():
     print("   PASS: the labels mean what they say.\n")
 
     print("="*78)
-    print("POSITIVE CONTROL 3 — leave-one-out on the canonical mutations (the strict test)")
+    print("POSITIVE CONTROL 3: leave-one-out on the canonical mutations (the strict test)")
     print("="*78)
     print("   Each mutation is REMOVED from training, the model is refitted, and the")
     print("   held-out mutation is then predicted from structure and chemistry alone.")
-    print(f"\n   {'drug':5} {'mutation':14} {'n_solo':>7} {'measured':>9} {'predicted':>10}  verdict")
-    rows, hits = [], 0
+    print("   Both the deployed feature set and the ESM-2 extension are scored, because")
+    print("   this control is what decided which of the two ships.\n")
+    print(f"   {'drug':5} {'mutation':14} {'n_solo':>7} {'measured':>9} "
+          f"{'deployed':>9} {'+ESM-2':>8}  verdict")
+    rows, hits, hits_plm = [], 0, 0
     for gene, mut in CANONICAL:
         tgt = known[(known.GENE==gene) & (known.MUTATION==mut)]
         if not len(tgt):
             print(f"   {'':5} {gene+' '+mut:14} not in the modelled set"); continue
         tgt = tgt.iloc[0]
         tr = known[~((known.GENE==gene) & (known.MUTATION==mut))]
-        mdl = model(); mdl.fit(tr[feats].to_numpy(float), tr.y.to_numpy())
-        p = float(mdl.predict_proba(tgt[feats].to_numpy(float).reshape(1,-1))[0,1])
-        ok = p >= 0.5; hits += ok
+        ps = {}
+        for tag, fe in [("deployed", feats), ("plm", SEQ + STR + PLM)]:
+            mdl = model(); mdl.fit(tr[fe].to_numpy(float), tr.y.to_numpy())
+            ps[tag] = float(mdl.predict_proba(tgt[fe].to_numpy(float).reshape(1,-1))[0,1])
+        ok, ok_plm = ps["deployed"] >= 0.5, ps["plm"] >= 0.5
+        hits += ok; hits_plm += ok_plm
+        mark = "DETECTED" if ok else "MISSED"
+        if ok and not ok_plm:
+            mark += "  (ESM-2 loses it)"
+        elif ok_plm and not ok:
+            mark += "  (ESM-2 recovers it)"
         rows.append(dict(DRUG=tgt.DRUG, GENE=gene, MUTATION=mut, n_solo=int(tgt.n_solo),
                          measured_frac_resistant=round(float(tgt.frac_resistant),3),
-                         predicted=round(p,3), detected=bool(ok),
+                         predicted=round(ps["deployed"],3), detected=bool(ok),
+                         predicted_with_plm=round(ps["plm"],3), detected_with_plm=bool(ok_plm),
+                         esm_llr=(round(float(tgt.esm_llr),2) if pd.notna(tgt.esm_llr) else None),
                          dist_to_drug=round(float(tgt.dist_to_drug),2)))
         print(f"   {tgt.DRUG:5} {gene+' '+mut:14} {int(tgt.n_solo):>7} "
-              f"{tgt.frac_resistant:>8.0%} {p:>10.2f}  {'DETECTED' if ok else 'MISSED'}")
-    print(f"\n   {hits} of {len(rows)} canonical resistance mutations recovered "
-          f"without ever being shown to the model.")
+              f"{tgt.frac_resistant:>8.0%} {ps['deployed']:>9.2f} {ps['plm']:>8.2f}  {mark}")
+    print(f"\n   deployed (sequence + structure): {hits} of {len(rows)} recovered")
+    print(f"   with ESM-2 added              : {hits_plm} of {len(rows)} recovered")
+    print("\n   A protein language model scores how much a substitution perturbs the protein.")
+    print("   A resistance mutation preserves function while excluding the drug, so the two")
+    print("   disagree exactly at the canonical sites: ESM-2 rates katG S315T, the commonest")
+    print("   resistance mutation in tuberculosis, as unremarkable (LLR -0.73), because it is.")
+    print("   This control is why ESM-2 is reported but not deployed.\n")
     out = pd.DataFrame(rows)
     out.to_csv(os.path.join(RES, "positive_controls.csv"), index=False)
     print(f"\nwrote results/positive_controls.csv")

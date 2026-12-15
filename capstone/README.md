@@ -50,6 +50,14 @@ The structural gain also holds on the full modelled set under cross-validation g
 mutation: random forest AUC rises from **0.694** (sequence) to **0.821** (sequence +
 structure) across 90 mutations.
 
+**An ESM-2 protein language model block was added, measured, and deliberately not
+deployed.** It raises every aggregate score (pooled CV 0.821 to 0.834, uncertain-set AUC
+0.758 to 0.777) while dropping positive control 3 from **9 of 12** canonical mutations to
+**7 of 12**, losing *katG* S315T, the commonest resistance mutation in tuberculosis. A
+language model scores how far a substitution perturbs the protein; a resistance mutation
+preserves function while excluding the drug. The control exists to catch that trade, so it
+decides it. Both models are reported, in Section 6.7 of the report.
+
 **The central finding is mechanistic, and isoniazid is the control.** Distance from the
 mutated residue to the bound drug predicts resistance wherever the drug **binds** the
 protein, and fails for the enzyme that **activates** the prodrug. Counting mutations whose
@@ -92,6 +100,8 @@ pip install -r requirements.txt
 python src/01_download_data.py      # CRyPTIC tables + PDB structures (~300 MB, one time)
 python src/02_build_cohort.py       # phenotypes joined to catalogue calls
 python src/03_structural_features.py
+# src/03b_plm_features.py is OPTIONAL: it needs torch + fair-esm and its output is
+# committed as results/plm_features.csv, so the pipeline below runs without them.
 python src/04_mutation_dataset.py   # streams the 261 MB mutation table, ~3 min
 python src/05_model.py              # structure vs sequence benchmark
 python src/06_reclassify.py         # the deliverable
@@ -126,10 +136,11 @@ one. Script 03 works around this by running in a temporary directory.
 | `02_build_cohort.py` | Reshapes phenotypes to long form, joins them to the v1.31 catalogue's per-isolate calls, filters to HIGH/MEDIUM quality and binary R/S, and quantifies how often the catalogue returns U. |
 | `03_structural_features.py` | Per-residue structural features for the four targets (*katG* 1SJ2, *inhA* 1ZID, *rpoB* 5UH6, *gyrA* 5BS8): distance to the bound drug or cofactor, Shrake-Rupley solvent accessibility (computed in the full biological assembly, not the isolated chain), relative SASA against Tien et al. 2013 maxima, and fpocket pocket rank and druggability. Resolves the PDB-to-gene numbering offsets, which must be derived against the numbering Biopython reports (mmCIF `auth_seq_id`). |
 | `04_mutation_dataset.py` | Streams the 261 MB mutation table in chunks, applies **solo-mutation attribution**, excludes lineage markers from attribution while retaining them as labelled negative controls, and aggregates to one row per mutation with its measured resistance fraction and the catalogue's consensus call. |
-| `05_model.py` | The structure-versus-sequence benchmark. Three feature blocks, two models, two validation schemes: GroupKFold by mutation, and leave-one-drug-out. |
+| `03b_plm_features.py` | **Optional, precomputed.** ESM-2 (650M) masked-marginal log-likelihood ratios per mutation, scored against the UniProt H37Rv sequences. Gates on a hard numbering check: *katG*, *inhA* and *gyrA* match at 100% with no offset, *rpoB* only after a **+6 offset**, independently reproducing the offset script 03 derives from PDB 5UH6. Needs `torch` and `fair-esm`, which are NOT in `requirements.txt`; the output is committed, so nothing downstream requires them. |
+| `05_model.py` | The structure-versus-sequence benchmark. Five feature blocks, two models, two validation schemes: GroupKFold by mutation, and leave-one-drug-out. |
 | `06_reclassify.py` | **The deliverable.** Trains only on catalogue-known mutations, applies to catalogue-uncertain ones, scores against their held-out measured phenotypes, and writes the ranked table with structural reasons. |
 | `08_positive_controls.py` | **Controls, positive and negative.** Reproduces the structural and label checks under their proper names, and runs the strict test: each of twelve textbook resistance mutations is removed from training entirely, the model refitted, and that mutation predicted from structure and chemistry alone. Writes `results/positive_controls.csv`. |
-| `07_figures.py` | The four report figures. Okabe-Ito palette, validated colourblind-safe. |
+| `07_figures.py` | The four report figures. Palette checked for colourblind separation and print contrast. |
 
 ### `results/`
 
@@ -143,7 +154,8 @@ one. Script 03 works around this by running in a temporary directory.
 | `model_comparison.csv` | Every AUC in the benchmark. |
 | `modelling_table.csv` | The featurised matrix script 05 trained on. |
 | `reclassification_table.csv` | The deliverable. |
-| `positive_controls.csv` | Leave-one-out predictions for the twelve canonical resistance mutations. |
+| `positive_controls.csv` | Leave-one-out predictions for the twelve canonical resistance mutations, for both the deployed model and the ESM-2 extension. |
+| `plm_features.csv` | Precomputed ESM-2 scores per mutation. Committed so `03b` need not be re-run. |
 
 ### `figures/`
 
@@ -238,7 +250,11 @@ These are real and are stated up front rather than buried.
 6. **Structure cannot resolve different substitutions at the same position.** Every change
    at *rpoB* 445 receives identical distance, accessibility and pocket input, yet H445D is
    97% resistant and H445N is 20%. 18% of modelled mutations sit at such mixed positions.
-   Found by positive control 3.
+   Found by positive control 3. **This limitation survived an attempt to remove it:** the
+   ESM-2 block is substitution-level by construction and still failed to recover the three
+   *rpoB* controls, because it scores perturbation where resistance needs preserved
+   function. The fix is a mechanism-aware one, estimating the change in drug binding for
+   the specific substituted residue, not a general sequence model.
 7. **One prodrug activator.** *inhA* strengthened the binding-target side of the
    comparison, not the activator side, so the mechanistic rule still rests on a single
    example of the case it predicts will fail. Ethionamide and *ethA* would be the test.
