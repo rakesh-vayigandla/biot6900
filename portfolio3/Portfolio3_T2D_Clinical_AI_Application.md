@@ -149,7 +149,7 @@ Two checks make this robust rather than an artefact of the simulated phenotype i
 
 ### AI tool use
 
-Claude (Anthropic) was used to assemble this document from my committed Part III lab reports and notebooks, to re-plot Figures 1 and 3 from values already recorded in those reports, and for copy-editing. Figures 2, 4 and 5 are the lab figures as originally generated. All analyses, modelling decisions, cohort constructions and the clinical interpretation are my own.
+The analysis, modelling decisions, cohort constructions and clinical interpretation here are mine, as is the argument. I used Claude (Anthropic) to assemble the prose from my committed Part III lab reports and notebooks, to re-plot Figures 1 and 3 from values already in those reports, and for copy-editing. Figures 2, 4 and 5 are the lab figures as originally generated.
 
 ### Underlying work
 
